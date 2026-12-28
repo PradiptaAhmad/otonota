@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" fill="none">
+  <rect width="240" height="160" rx="16" fill="#FAF2E7"/>
+  <rect x="48" y="22" width="144" height="116" rx="14" fill="#FDFAF5" stroke="#9ABD85" stroke-width="3"/>
+  <rect x="60" y="32" width="120" height="26" rx="8" fill="#E5EFE7"/>
+  <text x="120" y="49" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="700" fill="#1E261F">SOSIS BRATWURST</text>
+  <rect x="68" y="70" width="104" height="16" rx="8" fill="#C85A44" stroke="#9D3D2B" stroke-width="2"/>
+  <rect x="68" y="92" width="104" height="16" rx="8" fill="#D4664E" stroke="#9D3D2B" stroke-width="2"/>
+  <rect x="68" y="114" width="104" height="16" rx="8" fill="#C85A44" stroke="#9D3D2B" stroke-width="2"/>
+</svg>
