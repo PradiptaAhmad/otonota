@@ -10,7 +10,7 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p$$MYSQL_ROOT_PASSWORD"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\""]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -77,8 +77,8 @@ services:
       context: .
       target: frontend
       args:
-        VITE_APP_NAME: ${VITE_APP_NAME:-Laravel}
-        VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+        VITE_APP_NAME: ${VITE_APP_NAME:-Otonota}
+        VITE_API_URL: ${VITE_API_URL:-}
     container_name: ${COMPOSE_PROJECT_NAME:-laravel}_frontend
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:80"
