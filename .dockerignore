@@ -3,9 +3,9 @@
 .gitignore
 
 # Environment files
-.env
-.env.*
-!.env.example
+**/.env
+**/.env.*
+!**/.env.example
 
 # Exclude unneeded directories
 mobile/
@@ -18,11 +18,15 @@ frontend/dist/
 backend/vendor/
 backend/node_modules/
 
-# Laravel Storage & Cache exclusions (keep directory structure if needed, or exclude transient contents)
+# Laravel Storage, Cache & local DB/runtime exclusions
 backend/storage/logs/*
 backend/storage/framework/cache/*
 backend/storage/framework/sessions/*
 backend/storage/framework/views/*
+backend/bootstrap/cache/*.php
+backend/database/*.sqlite
+backend/frankenphp
+backend/public/frankenphp-worker.php
 backend/.phpunit.cache
 
 # OS files
