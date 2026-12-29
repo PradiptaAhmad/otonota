@@ -1,7 +1,9 @@
-export function printReceipt(trx, kasirName = 'Kasir') {
+import { formatRp as rp } from '../api/client';
+import type { Nota } from '../api/types';
+
+export function printReceipt(trx: Nota, kasirName = 'Kasir') {
   if (!trx) return;
 
-  const rp = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
   const waktu = trx.waktu_transaksi
     ? new Date(trx.waktu_transaksi).toLocaleString('id-ID', {
         dateStyle: 'medium',

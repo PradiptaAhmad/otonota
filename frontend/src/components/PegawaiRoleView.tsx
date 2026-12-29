@@ -1,28 +1,20 @@
+import type { SubmitEvent } from 'react';
+import type { PegawaiData, Role } from '../api/types';
 import { useState } from 'react';
 import { Check, Save, Shield, Trash2, UserCheck, UserPlus, Users, UserX } from 'lucide-react';
-import { apiFetch } from '../api/client';
+import { apiFetch, errorMessage } from '../api/client';
 
-const DEFAULT_PERMS = [
-  { key: 'pos', label: 'Kasir POS' },
-  { key: 'dashboard', label: 'Admin Pemilik' },
-  { key: 'restock', label: 'Agen AI Restock' },
-  { key: 'penerimaan', label: 'Gudang & Nota' },
-  { key: 'kelola-produk', label: 'Kelola Produk' },
-  { key: 'margin', label: 'Margin & Integrasi' },
-  { key: 'pegawai', label: 'Pegawai & Role' },
-];
+import { parseGrants, PERMISSIONS } from '../access';
 
-function parseGrants(grantsStr) {
-  return String(grantsStr || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+interface Props {
+  pegawaiData: PegawaiData | null;
+  onRefresh: () => void;
 }
 
-export default function PegawaiRoleView({ pegawaiData, onRefresh }) {
+export default function PegawaiRoleView({ pegawaiData, onRefresh }: Props) {
   const pegawaiList = pegawaiData?.pegawai || [];
   const rolesList = pegawaiData?.roles || [];
-  const permOptions = pegawaiData?.available_permissions || DEFAULT_PERMS;
+  const permOptions = pegawaiData?.available_permissions || PERMISSIONS;
 
   const [form, setForm] = useState({
     nama: '',
@@ -35,15 +27,15 @@ export default function PegawaiRoleView({ pegawaiData, onRefresh }) {
     nama: '',
     grants: 'pos',
   });
-  const [roleEdits, setRoleEdits] = useState({});
+  const [roleEdits, setRoleEdits] = useState<Record<string, Partial<Pick<Role, 'nama' | 'grants'>>>>({});
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const getRoleGrantsStr = (r) => roleEdits[r.id]?.grants ?? r.grants ?? '';
-  const getRoleName = (r) => roleEdits[r.id]?.nama ?? r.nama ?? '';
+  const getRoleGrantsStr = (r: Role) => roleEdits[r.id]?.grants ?? r.grants ?? '';
+  const getRoleName = (r: Role) => roleEdits[r.id]?.nama ?? r.nama ?? '';
 
-  const toggleRolePerm = (role, permKey) => {
+  const toggleRolePerm = (role: Role, permKey: string) => {
     const list = parseGrants(getRoleGrantsStr(role));
     const next = list.includes(permKey)
       ? list.filter((k) => k !== permKey)
@@ -54,7 +46,7 @@ export default function PegawaiRoleView({ pegawaiData, onRefresh }) {
     }));
   };
 
-  const handleSaveRole = async (role) => {
+  const handleSaveRole = async (role: Role) => {
     const grantsStr = getRoleGrantsStr(role).trim();
     if (!grantsStr) {
       setError('Grants minimal harus berisi 1 izin halaman.');
@@ -76,25 +68,25 @@ export default function PegawaiRoleView({ pegawaiData, onRefresh }) {
         delete copy[role.id];
         return copy;
       });
-      onRefresh?.();
+      onRefresh();
     } catch (err) {
-      setError(err.message);
+      setError(errorMessage(err));
     }
   };
 
-  const handleDeleteRole = async (role) => {
+  const handleDeleteRole = async (role: Role) => {
     setFeedback('');
     setError('');
     try {
       const res = await apiFetch(`/usersrole/${role.id}`, { method: 'DELETE' });
       setFeedback(res.message);
-      onRefresh?.();
+      onRefresh();
     } catch (err) {
-      setError(err.message);
+      setError(errorMessage(err));
     }
   };
 
-  const handleAddPegawai = async (e) => {
+  const handleAddPegawai = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     setSubmitting(true);
     setFeedback('');
@@ -116,25 +108,25 @@ export default function PegawaiRoleView({ pegawaiData, onRefresh }) {
         no_wa: '',
         usersrole_id: '',
       });
-      onRefresh?.();
+      onRefresh();
     } catch (err) {
-      setError(err.message);
+      setError(errorMessage(err));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleToggle = async (id) => {
+  const handleToggle = async (id: number) => {
     try {
       const res = await apiFetch(`/pegawai/${id}/toggle`, { method: 'PATCH' });
       setFeedback(res.message);
-      onRefresh?.();
+      onRefresh();
     } catch (err) {
-      setError(err.message);
+      setError(errorMessage(err));
     }
   };
 
-  const handleAddRole = async (e) => {
+  const handleAddRole = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     setFeedback('');
     setError('');
@@ -145,9 +137,9 @@ export default function PegawaiRoleView({ pegawaiData, onRefresh }) {
       });
       setFeedback(res.message);
       setRoleForm({ nama: '', grants: 'pos' });
-      onRefresh?.();
+      onRefresh();
     } catch (err) {
-      setError(err.message);
+      setError(errorMessage(err));
     }
   };
 
