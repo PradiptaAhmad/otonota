@@ -35,4 +35,25 @@ return [
         ],
     ],
 
+    'openwa' => [
+        'base_url' => env('OPENWA_BASE_URL', 'http://100.87.128.1:2785'),
+        'api_key' => env('OPENWA_API_KEY'),
+        'session_id' => env('OPENWA_SESSION_ID', '4451c8f2-a4a8-466f-92ab-1465832c039a'),
+    ],
+
+    'midtrans' => [
+        'server_key' => env('MIDTRANS_SERVER_KEY'),
+        'client_key' => env('MIDTRANS_CLIENT_KEY'),
+        'is_production' => env('MIDTRANS_IS_PRODUCTION', false),
+    ],
+
+    'groq' => [
+        'api_key' => env('GROQ_API_KEY'),
+    ],
+
+    'google_sheets' => [
+        'spreadsheet_id' => env('GOOGLE_SHEETS_SPREADSHEET_ID'),
+        'credentials_path' => storage_path('app/google-service-account.json'),
+    ],
+
 ];
