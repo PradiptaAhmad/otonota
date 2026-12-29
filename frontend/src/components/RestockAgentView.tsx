@@ -1,18 +1,25 @@
+import type { SubmitEvent } from 'react';
+import type { MessageResponse, RestockData, WaResult } from '../api/types';
 import { useState } from 'react';
 import { Bot, Check, Play, Send, ShieldCheck, X } from 'lucide-react';
-import { apiFetch, formatRp } from '../api/client';
+import { apiFetch, errorMessage, formatRp } from '../api/client';
 
-export default function RestockAgentView({ restockData, onRefresh }) {
-  const [anggaran, setAnggaran] = useState(5000000);
+interface Props {
+  restockData: RestockData | null;
+  onRefresh: () => void;
+}
+
+export default function RestockAgentView({ restockData, onRefresh }: Props) {
+  const [anggaran, setAnggaran] = useState('5000000');
   const [instruksi, setInstruksi] = useState('Prioritaskan barang frozen dan bahan dapur fast-moving');
   const [running, setRunning] = useState(false);
-  const [busyPoId, setBusyPoId] = useState(null);
+  const [busyPoId, setBusyPoId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState('');
 
   const rencanaList = restockData?.rencana_restock || [];
   const poList = restockData?.pesanan_pembelian || [];
 
-  const handleRunAgent = async (e) => {
+  const handleRunAgent = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     setRunning(true);
     setFeedback('');
@@ -25,32 +32,32 @@ export default function RestockAgentView({ restockData, onRefresh }) {
         }),
       });
       setFeedback(res.message);
-      onRefresh?.();
+      onRefresh();
     } catch (err) {
-      setFeedback(err.message);
+      setFeedback(errorMessage(err));
     } finally {
       setRunning(false);
     }
   };
 
-  const handleApprovePo = async (poId) => {
+  const handleApprovePo = async (poId: number) => {
     setBusyPoId(poId);
     setFeedback('');
     try {
-      const res = await apiFetch(`/po/${poId}/approve`, { method: 'POST' });
+      const res = await apiFetch<MessageResponse & { wa_result: WaResult | null }>(`/po/${poId}/approve`, { method: 'POST' });
       const waInfo = res.wa_result?.ok
         ? 'Notifikasi PO terkirim via WhatsApp OpenWA!'
         : `PO disetujui (WA: ${res.wa_result?.error || 'cek sesi WA'}).`;
       setFeedback(`${res.message} ${waInfo}`);
-      onRefresh?.();
+      onRefresh();
     } catch (err) {
-      setFeedback(err.message);
+      setFeedback(errorMessage(err));
     } finally {
       setBusyPoId(null);
     }
   };
 
-  const handleRevisePo = async (poId) => {
+  const handleRevisePo = async (poId: number) => {
     setBusyPoId(poId);
     setFeedback('');
     try {
@@ -59,9 +66,9 @@ export default function RestockAgentView({ restockData, onRefresh }) {
         body: JSON.stringify({ catatan: 'Direvisi pemilik melalui Admin Panel' }),
       });
       setFeedback(res.message);
-      onRefresh?.();
+      onRefresh();
     } catch (err) {
-      setFeedback(err.message);
+      setFeedback(errorMessage(err));
     } finally {
       setBusyPoId(null);
     }

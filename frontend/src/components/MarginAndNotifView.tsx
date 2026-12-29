@@ -1,50 +1,51 @@
+import type { SubmitEvent } from 'react';
+import type { MessageResponse, Pemasok, RekomendasiHarga, WaResult } from '../api/types';
 import { useState } from 'react';
 import { Check, FileSpreadsheet, Mail, MessageCircle, PlusCircle, ShieldAlert, X } from 'lucide-react';
-import { apiFetch, formatRp } from '../api/client';
+import { createProductForm } from '../utils/productForm';
+import { apiFetch, errorMessage, formatRp } from '../api/client';
 
-export default function MarginAndNotifView({ marginList, waStatus, suppliers = [], onRefresh }) {
+interface Props {
+  marginList: RekomendasiHarga[];
+  waStatus: WaResult | null;
+  suppliers: Pemasok[];
+  onRefresh: () => void;
+}
+
+export default function MarginAndNotifView({ marginList, waStatus, suppliers = [], onRefresh }: Props) {
   const [waPhone, setWaPhone] = useState('6285231655732');
   const [waMsg, setWaMsg] = useState('Halo dari Otonota! Uji koneksi OpenWA berhasil.');
-  const [emailTo, setEmailTo] = useState('nasserver261@gmail.com');
+  const emailTo = 'nasserver261@gmail.com';
   const [notifFeedback, setNotifFeedback] = useState('');
-  const [supPhones, setSupPhones] = useState({});
+  const [supPhones, setSupPhones] = useState<Record<number, string>>({});
   const [spreadsheetId, setSpreadsheetId] = useState('');
   const [serviceAccountJson, setServiceAccountJson] = useState('');
   const [sheetsFeedback, setSheetsFeedback] = useState('');
 
   // Form tambah produk cepat
-  const [newProd, setNewProd] = useState({
-    kode_barcode: '',
-    nama: '',
-    kategori: 'frozen',
-    satuan: 'pack',
-    harga_jual: '',
-    hpp_rata_rata: '',
-    stok_awal: 20,
-    tanggal_kadaluwarsa: '',
-  });
+  const [newProd, setNewProd] = useState(createProductForm);
   const [prodFeedback, setProdFeedback] = useState('');
 
-  const handleMarginDecision = async (id, action) => {
+  const handleMarginDecision = async (id: number, action: 'approve' | 'reject') => {
     try {
       await apiFetch(`/margin/${id}/${action}`, { method: 'POST' });
-      onRefresh?.();
+      onRefresh();
     } catch (err) {
-      alert(err.message);
+      alert(errorMessage(err));
     }
   };
 
-  const handleTestWa = async (e) => {
+  const handleTestWa = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     setNotifFeedback('Mengirim WhatsApp...');
     try {
-      const res = await apiFetch('/notifikasi/test-wa', {
+      const res = await apiFetch<WaResult>('/notifikasi/test-wa', {
         method: 'POST',
         body: JSON.stringify({ no_wa: waPhone, pesan: waMsg }),
       });
       setNotifFeedback(res.ok ? `WA terkirim ke ${res.to}!` : `WA gagal: ${res.error || 'cek sesi'}`);
     } catch (err) {
-      setNotifFeedback(err.message);
+      setNotifFeedback(errorMessage(err));
     }
   };
 
@@ -61,11 +62,11 @@ export default function MarginAndNotifView({ marginList, waStatus, suppliers = [
       });
       setNotifFeedback(res.message);
     } catch (err) {
-      setNotifFeedback(err.message);
+      setNotifFeedback(errorMessage(err));
     }
   };
 
-  const handleAddProduct = async (e) => {
+  const handleAddProduct = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     setProdFeedback('');
     try {
@@ -79,19 +80,10 @@ export default function MarginAndNotifView({ marginList, waStatus, suppliers = [
         }),
       });
       setProdFeedback(res.message);
-      setNewProd({
-        kode_barcode: '',
-        nama: '',
-        kategori: 'frozen',
-        satuan: 'pack',
-        harga_jual: '',
-        hpp_rata_rata: '',
-        stok_awal: 20,
-        tanggal_kadaluwarsa: '',
-      });
-      onRefresh?.();
+      setNewProd(createProductForm());
+      onRefresh();
     } catch (err) {
-      setProdFeedback(err.message);
+      setProdFeedback(errorMessage(err));
     }
   };
 
@@ -259,7 +251,7 @@ export default function MarginAndNotifView({ marginList, waStatus, suppliers = [
                 <div key={s.id} className="flex items-center gap-2">
                   <span className="flex-1 truncate font-medium">{s.nama}</span>
                   <input
-                    value={supPhones[s.id] ?? s.no_wa}
+                    value={supPhones[s.id] ?? s.no_wa ?? ''}
                     onChange={(e) => setSupPhones({ ...supPhones, [s.id]: e.target.value })}
                     className="w-36 px-2.5 py-1 rounded-lg bg-cream border border-border-soft font-mono"
                   />
@@ -271,7 +263,7 @@ export default function MarginAndNotifView({ marginList, waStatus, suppliers = [
                         body: JSON.stringify({ no_wa: supPhones[s.id] ?? s.no_wa }),
                       });
                       setNotifFeedback(res.message);
-                      onRefresh?.();
+                      onRefresh();
                     }}
                     className="px-2.5 py-1 rounded-lg bg-sage hover:bg-sage-dark text-ink font-bold cursor-pointer"
                   >
@@ -369,7 +361,7 @@ export default function MarginAndNotifView({ marginList, waStatus, suppliers = [
                     });
                     setSheetsFeedback(res.message);
                   } catch (err) {
-                    setSheetsFeedback(err.message);
+                    setSheetsFeedback(errorMessage(err));
                   }
                 }}
                 className="px-3 py-2 rounded-xl bg-ivory border border-border-soft hover:bg-mint font-bold cursor-pointer"
@@ -380,10 +372,10 @@ export default function MarginAndNotifView({ marginList, waStatus, suppliers = [
                 type="button"
                 onClick={async () => {
                   try {
-                    const res = await apiFetch('/sheets/oauth/url');
+                    const res = await apiFetch<{ url: string }>('/sheets/oauth/url');
                     if (res.url) window.open(res.url, '_blank', 'width=520,height=640');
                   } catch (err) {
-                    setSheetsFeedback(err.message);
+                    setSheetsFeedback(errorMessage(err));
                   }
                 }}
                 className="px-3 py-2 rounded-xl bg-mint border border-sage/40 hover:bg-sage/50 text-ink font-bold cursor-pointer"
@@ -395,7 +387,7 @@ export default function MarginAndNotifView({ marginList, waStatus, suppliers = [
                 onClick={async () => {
                   setSheetsFeedback('Membuat Spreadsheet baru & mengekspor data...');
                   try {
-                    const res = await apiFetch('/sheets/create', { method: 'POST' });
+                    const res = await apiFetch<MessageResponse & { spreadsheet_id?: string; spreadsheet_url?: string }>('/sheets/create', { method: 'POST' });
                     if (res.spreadsheet_id) setSpreadsheetId(res.spreadsheet_id);
                     setSheetsFeedback(
                       res.spreadsheet_url
@@ -403,7 +395,7 @@ export default function MarginAndNotifView({ marginList, waStatus, suppliers = [
                         : res.message
                     );
                   } catch (err) {
-                    setSheetsFeedback(err.message);
+                    setSheetsFeedback(errorMessage(err));
                   }
                 }}
                 className="px-3 py-2 rounded-xl bg-ivory border border-sage/50 hover:bg-mint text-ink font-bold cursor-pointer"
@@ -418,7 +410,7 @@ export default function MarginAndNotifView({ marginList, waStatus, suppliers = [
                     const res = await apiFetch('/sheets/sync', { method: 'POST' });
                     setSheetsFeedback(res.message);
                   } catch (err) {
-                    setSheetsFeedback(err.message);
+                    setSheetsFeedback(errorMessage(err));
                   }
                 }}
                 className="flex-1 py-2 rounded-xl bg-sage hover:bg-sage-dark text-ink font-bold cursor-pointer"

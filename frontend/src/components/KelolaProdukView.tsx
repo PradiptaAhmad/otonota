@@ -1,43 +1,50 @@
-import { useEffect, useRef, useState } from 'react';
-import { Barcode, Bot, Camera, Check, ImagePlus, PackagePlus, Save, Send, Sparkles, X } from 'lucide-react';
-import { apiFetch, formatRp } from '../api/client';
+import type { SubmitEvent } from 'react';
+import type { AnalisisMingguan, KandidatRestock, Produk } from '../api/types';
+import { useState } from 'react';
+import { Barcode, Bot, Camera, ImagePlus, PackagePlus, Save, Send, Sparkles, X } from 'lucide-react';
+import { createProductForm } from '../utils/productForm';
+import BarcodeScanner from './BarcodeScanner';
+import { apiFetch, errorMessage, formatRp } from '../api/client';
 
-export default function KelolaProdukView({ products, onRefresh }) {
-  const [edits, setEdits] = useState({});
-  const [savingId, setSavingId] = useState(null);
+type ScanTarget = { mode: 'new' } | { mode: 'edit'; product: Produk };
+type EditableField = 'kode_barcode' | 'nama';
+type ProductEdit = Partial<Pick<Produk, EditableField>> & {
+  gambarFile?: File;
+  previewUrl?: string;
+};
+
+function createProductWithImage(): ReturnType<typeof createProductForm> & { gambar: File | null } {
+  return { ...createProductForm(), gambar: null };
+}
+
+interface Props {
+  products: Produk[];
+  onRefresh: () => void;
+}
+
+export default function KelolaProdukView({ products, onRefresh }: Props) {
+  const [edits, setEdits] = useState<Record<number, ProductEdit>>({});
+  const [savingId, setSavingId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
-  const [aiAnalysis, setAiAnalysis] = useState(null);
+  const [aiAnalysis, setAiAnalysis] = useState<AnalisisMingguan | null>(null);
   const [loadingAi, setLoadingAi] = useState(false);
-  const [skippedRestockIds, setSkippedRestockIds] = useState([]);
-  const [orderingId, setOrderingId] = useState(null);
+  const [skippedRestockIds, setSkippedRestockIds] = useState<number[]>([]);
+  const [orderingId, setOrderingId] = useState<number | null>(null);
 
-  // Camera Scanner State: { mode: 'new' | 'edit', product?: object } | null
-  const [scanTarget, setScanTarget] = useState(null);
-  const [cameraError, setCameraError] = useState('');
-  const videoRef = useRef(null);
+  const [scanTarget, setScanTarget] = useState<ScanTarget | null>(null);
 
-  const [newProd, setNewProd] = useState({
-    kode_barcode: '',
-    nama: '',
-    kategori: 'frozen',
-    satuan: 'pack',
-    harga_jual: '',
-    hpp_rata_rata: '',
-    stok_awal: 20,
-    tanggal_kadaluwarsa: '',
-    gambar: null,
-  });
+  const [newProd, setNewProd] = useState(createProductWithImage);
 
-  const getEdit = (p, field) => edits[p.id]?.[field] ?? p[field] ?? '';
-  const setEdit = (id, field, val) => {
+  const getEdit = (p: Produk, field: EditableField) => edits[p.id]?.[field] ?? p[field] ?? '';
+  const setEdit = <K extends keyof ProductEdit>(id: number, field: K, val: ProductEdit[K]) => {
     setEdits((prev) => ({
       ...prev,
       [id]: { ...(prev[id] || {}), [field]: val },
     }));
   };
 
-  const handleSaveProduct = async (p, overrideBarcode = null) => {
+  const handleSaveProduct = async (p: Produk, overrideBarcode?: string) => {
     setSavingId(p.id);
     setFeedback('');
     setError('');
@@ -45,9 +52,8 @@ export default function KelolaProdukView({ products, onRefresh }) {
       const form = new FormData();
       form.append('kode_barcode', overrideBarcode ?? getEdit(p, 'kode_barcode'));
       form.append('nama', getEdit(p, 'nama'));
-      if (edits[p.id]?.gambarFile) {
-        form.append('gambar', edits[p.id].gambarFile);
-      }
+      const file = edits[p.id]?.gambarFile;
+      if (file) form.append('gambar', file);
 
       const res = await apiFetch(`/produk/${p.id}/manage`, {
         method: 'POST',
@@ -59,74 +65,28 @@ export default function KelolaProdukView({ products, onRefresh }) {
         delete copy[p.id];
         return copy;
       });
-      onRefresh?.();
+      onRefresh();
     } catch (err) {
-      setError(err.message);
+      setError(errorMessage(err));
     } finally {
       setSavingId(null);
     }
   };
 
-  // Kamera Scanner untuk langsung menempelkan QR/Barcode Batang ke produk
-  useEffect(() => {
+  const handleBarcode = (code: string) => {
     if (!scanTarget) return;
-    let stream = null;
-    let timer = null;
-    setCameraError('');
+    const scanned = code.trim();
+    setScanTarget(null);
+    if (scanTarget.mode === 'new') {
+      setNewProd((prev) => ({ ...prev, kode_barcode: scanned }));
+      setFeedback(`Barcode ${scanned} ditempelkan ke form produk baru.`);
+    } else {
+      setEdit(scanTarget.product.id, 'kode_barcode', scanned);
+      void handleSaveProduct(scanTarget.product, scanned);
+    }
+  };
 
-    const startCamera = async () => {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' },
-        });
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play();
-        }
-
-        if ('BarcodeDetector' in window) {
-          const detector = new window.BarcodeDetector({
-            formats: ['qr_code', 'ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a'],
-          });
-          timer = setInterval(async () => {
-            if (!videoRef.current || videoRef.current.readyState < 2) return;
-            try {
-              const codes = await detector.detect(videoRef.current);
-              if (codes.length > 0 && codes[0].rawValue) {
-                const scanned = codes[0].rawValue.trim();
-                const currentTarget = scanTarget;
-                setScanTarget(null);
-
-                if (currentTarget.mode === 'new') {
-                  setNewProd((prev) => ({ ...prev, kode_barcode: scanned }));
-                  setFeedback(`Barcode ${scanned} ditempelkan ke form produk baru.`);
-                } else if (currentTarget.mode === 'edit' && currentTarget.product) {
-                  setEdit(currentTarget.product.id, 'kode_barcode', scanned);
-                  await handleSaveProduct(currentTarget.product, scanned);
-                }
-              }
-            } catch {
-              // ignore frame detect errors
-            }
-          }, 350);
-        } else {
-          setCameraError(
-            'Browser tidak mendukung BarcodeDetector kamera. Gunakan scanner USB atau ketik kode secara manual.'
-          );
-        }
-      } catch (err) {
-        setCameraError('Tidak dapat mengakses kamera: ' + err.message);
-      }
-    };
-
-    startCamera();
-    return () => {
-      if (timer) clearInterval(timer);
-      if (stream) stream.getTracks().forEach((t) => t.stop());
-    };
-  }, [scanTarget]);
-
-  const handleAddProduct = async (e) => {
+  const handleAddProduct = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     setFeedback('');
     setError('');
@@ -151,20 +111,10 @@ export default function KelolaProdukView({ products, onRefresh }) {
         body: form,
       });
       setFeedback(res.message);
-      setNewProd({
-        kode_barcode: '',
-        nama: '',
-        kategori: 'frozen',
-        satuan: 'pack',
-        harga_jual: '',
-        hpp_rata_rata: '',
-        stok_awal: 20,
-        tanggal_kadaluwarsa: '',
-        gambar: null,
-      });
-      onRefresh?.();
+      setNewProd(createProductWithImage());
+      onRefresh();
     } catch (err) {
-      setError(err.message);
+      setError(errorMessage(err));
     }
   };
 
@@ -172,16 +122,16 @@ export default function KelolaProdukView({ products, onRefresh }) {
     setLoadingAi(true);
     setError('');
     try {
-      const res = await apiFetch('/produk/ai-weekly-analysis');
+      const res = await apiFetch<AnalisisMingguan>('/produk/ai-weekly-analysis');
       setAiAnalysis(res);
     } catch (err) {
-      setError(err.message);
+      setError(errorMessage(err));
     } finally {
       setLoadingAi(false);
     }
   };
 
-  const handleOrderToSupplier = async (item) => {
+  const handleOrderToSupplier = async (item: KandidatRestock) => {
     setOrderingId(item.produk_id);
     setFeedback('');
     setError('');
@@ -192,9 +142,9 @@ export default function KelolaProdukView({ products, onRefresh }) {
       });
       setFeedback(res.message);
       setSkippedRestockIds((prev) => [...prev, item.produk_id]);
-      onRefresh?.();
+      onRefresh();
     } catch (err) {
-      setError(err.message);
+      setError(errorMessage(err));
     } finally {
       setOrderingId(null);
     }
@@ -500,15 +450,10 @@ export default function KelolaProdukView({ products, onRefresh }) {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <video
-              ref={videoRef}
-              className="w-full h-60 bg-ink/10 rounded-2xl object-cover"
-              playsInline
-              muted
+            <BarcodeScanner
+              onScan={handleBarcode}
+              unsupportedMessage="Browser tidak mendukung BarcodeDetector kamera. Gunakan scanner USB atau ketik kode secara manual."
             />
-            {cameraError && (
-              <p className="text-xs text-amber-800 bg-amber-50 p-3 rounded-xl">{cameraError}</p>
-            )}
             <p className="text-xs text-ink-muted text-center">
               Arahkan kamera ke QR / barcode batang — kode akan otomatis ditempelkan ke produk ini.
             </p>

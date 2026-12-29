@@ -1,25 +1,36 @@
+import type { SubmitEvent } from 'react';
+import type { ItemPo, MessageResponse, OpsiSelisih, PenawaranCadangan, PenerimaanData } from '../api/types';
 import { useState } from 'react';
 import { AlertTriangle, Camera, CheckCircle2, ClipboardCheck, Truck } from 'lucide-react';
-import { apiFetch, formatRp } from '../api/client';
+import { apiFetch, errorMessage, formatRp } from '../api/client';
 
-export default function PenerimaanView({ data, onRefresh }) {
+type ReceiptField = 'jumlah_fisik_nota' | 'harga_nota' | 'tanggal_kadaluwarsa';
+type RowEdit = Partial<Record<ReceiptField, string>>;
+
+interface Props {
+  data: PenerimaanData | null;
+  onRefresh: () => void;
+}
+
+export default function PenerimaanView({ data, onRefresh }: Props) {
   const incomingPo = data?.incoming_po || [];
   const penerimaanList = data?.penerimaan || [];
 
   const [selectedPoId, setSelectedPoId] = useState('');
-  const [fotoNota, setFotoNota] = useState(null);
-  const [itemEdits, setItemEdits] = useState({});
+  const [fotoNota, setFotoNota] = useState<File | null>(null);
+  const [itemEdits, setItemEdits] = useState<Record<number, RowEdit>>({});
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState('');
-  const [backupQuotes, setBackupQuotes] = useState([]);
+  const [backupQuotes, setBackupQuotes] = useState<PenawaranCadangan[]>([]);
+  const [defaultExpiry] = useState(() => new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10));
 
   const activePo = incomingPo.find((p) => String(p.id) === String(selectedPoId)) || incomingPo[0];
 
-  const getRowValue = (itemPo, field, fallback) => {
-    return itemEdits[itemPo.id]?.[field] ?? fallback;
+  const getRowValue = (itemPo: ItemPo, field: ReceiptField, fallback: number | string) => {
+    return itemEdits[itemPo.id]?.[field] ?? String(fallback);
   };
 
-  const setRowValue = (itemPoId, field, value) => {
+  const setRowValue = (itemPoId: number, field: ReceiptField, value: string) => {
     setItemEdits((prev) => ({
       ...prev,
       [itemPoId]: {
@@ -29,7 +40,7 @@ export default function PenerimaanView({ data, onRefresh }) {
     }));
   };
 
-  const handleReconcile = async (e) => {
+  const handleReconcile = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!activePo) return;
     setSubmitting(true);
@@ -42,12 +53,8 @@ export default function PenerimaanView({ data, onRefresh }) {
       activePo.items.forEach((item, idx) => {
         const qty = getRowValue(item, 'jumlah_fisik_nota', item.jumlah_dipesan);
         const harga = getRowValue(item, 'harga_nota', item.harga_satuan_po);
-        const ed = getRowValue(
-          item,
-          'tanggal_kadaluwarsa',
-          new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10)
-        );
-        form.append(`items[${idx}][item_po_id]`, item.id);
+        const ed = getRowValue(item, 'tanggal_kadaluwarsa', defaultExpiry);
+        form.append(`items[${idx}][item_po_id]`, String(item.id));
         form.append(`items[${idx}][jumlah_fisik_nota]`, qty);
         form.append(`items[${idx}][harga_nota]`, harga);
         form.append(`items[${idx}][tanggal_kadaluwarsa]`, ed);
@@ -59,18 +66,18 @@ export default function PenerimaanView({ data, onRefresh }) {
       });
       setFeedback(res.message);
       setFotoNota(null);
-      onRefresh?.();
+      onRefresh();
     } catch (err) {
-      setFeedback(err.message);
+      setFeedback(errorMessage(err));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleResolve = async (penerimaanId, opsi) => {
+  const handleResolve = async (penerimaanId: number, opsi: OpsiSelisih) => {
     setFeedback('');
     try {
-      const res = await apiFetch(`/penerimaan/${penerimaanId}/resolve`, {
+      const res = await apiFetch<MessageResponse & { backup_quotes: PenawaranCadangan[] | null }>(`/penerimaan/${penerimaanId}/resolve`, {
         method: 'POST',
         body: JSON.stringify({ opsi }),
       });
@@ -78,9 +85,9 @@ export default function PenerimaanView({ data, onRefresh }) {
       if (res.backup_quotes?.length) {
         setBackupQuotes(res.backup_quotes);
       }
-      onRefresh?.();
+      onRefresh();
     } catch (err) {
-      setFeedback(err.message);
+      setFeedback(errorMessage(err));
     }
   };
 
@@ -186,11 +193,7 @@ export default function PenerimaanView({ data, onRefresh }) {
                         <td className="p-3">
                           <input
                             type="date"
-                            value={getRowValue(
-                              item,
-                              'tanggal_kadaluwarsa',
-                              new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10)
-                            )}
+                            value={getRowValue(item, 'tanggal_kadaluwarsa', defaultExpiry)}
                             onChange={(e) => setRowValue(item.id, 'tanggal_kadaluwarsa', e.target.value)}
                             className="px-2 py-1 rounded-lg bg-cream border border-border-soft"
                           />

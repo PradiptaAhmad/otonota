@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import type { SubmitEvent } from 'react';
+import type { CheckoutResponse, Nota, Pengguna, Produk } from '../api/types';
+import { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Barcode,
@@ -15,7 +17,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { apiFetch, formatRp } from '../api/client';
+import BarcodeScanner from './BarcodeScanner';
+import { apiFetch, errorMessage, formatRp } from '../api/client';
+import { calculatePayment } from '../utils/payment';
 import { printReceipt } from '../utils/printReceipt';
 
 const CATEGORIES = [
@@ -26,24 +30,40 @@ const CATEGORIES = [
   { id: 'minuman', label: 'Minuman' },
 ];
 
-export default function PosView({ products, user, onCheckoutSuccess }) {
+interface CartItem extends Pick<Produk, 'nama' | 'harga_jual' | 'satuan'> {
+  produk_id: number;
+  max_stok: number;
+  jumlah: number;
+}
+
+interface QrisModal {
+  trx: Nota;
+  qris_url?: string | null;
+  midtrans_error?: string | null;
+}
+
+interface Props {
+  products: Produk[];
+  user: Pengguna;
+  onCheckoutSuccess: () => void;
+}
+
+export default function PosView({ products, user, onCheckoutSuccess }: Props) {
   const [kategori, setKategori] = useState('semua');
   const [search, setSearch] = useState('');
   const [scanInput, setScanInput] = useState('');
   const [scanToast, setScanToast] = useState('');
   const [cameraOpen, setCameraOpen] = useState(false);
-  const [cameraError, setCameraError] = useState('');
-  const videoRef = useRef(null);
-  const scanInputRef = useRef(null);
+  const scanInputRef = useRef<HTMLInputElement>(null);
 
-  const [cart, setCart] = useState([]);
-  const [diskon, setDiskon] = useState(0);
-  const [metodeBayar, setMetodeBayar] = useState('tunai');
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [diskon, setDiskon] = useState('0');
+  const [metodeBayar, setMetodeBayar] = useState<Nota['metode_bayar']>('tunai');
   const [uangDiterima, setUangDiterima] = useState('');
   const [noWa, setNoWa] = useState('');
   const [loading, setLoading] = useState(false);
-  const [lastReceipt, setLastReceipt] = useState(null);
-  const [qrisModal, setQrisModal] = useState(null);
+  const [lastReceipt, setLastReceipt] = useState<CheckoutResponse | null>(null);
+  const [qrisModal, setQrisModal] = useState<QrisModal | null>(null);
   const [checkingQris, setCheckingQris] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -60,7 +80,7 @@ export default function PosView({ products, user, onCheckoutSuccess }) {
     });
   }, [products, kategori, search]);
 
-  const addToCart = (product) => {
+  const addToCart = (product: Produk) => {
     if (product.total_stok <= 0) {
       setErrorMsg(`Stok ${product.nama} habis.`);
       return;
@@ -88,7 +108,7 @@ export default function PosView({ products, user, onCheckoutSuccess }) {
     });
   };
 
-  const handleScanCode = (rawCode) => {
+  const handleScanCode = (rawCode: string) => {
     const code = rawCode.trim().replace(/^#/, '').toLowerCase();
     if (!code) return false;
 
@@ -106,64 +126,14 @@ export default function PosView({ products, user, onCheckoutSuccess }) {
     return false;
   };
 
-  const handleScanSubmit = (e) => {
+  const handleScanSubmit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (handleScanCode(scanInput)) {
       setScanInput('');
     }
   };
 
-  // Kamera QR/Barcode Scanner (menggunakan BarcodeDetector browser)
-  useEffect(() => {
-    if (!cameraOpen) return;
-    let stream = null;
-    let timer = null;
-    setCameraError('');
-
-    const startCamera = async () => {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' },
-        });
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play();
-        }
-
-        if ('BarcodeDetector' in window) {
-          const detector = new window.BarcodeDetector({
-            formats: ['qr_code', 'ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a'],
-          });
-          timer = setInterval(async () => {
-            if (!videoRef.current || videoRef.current.readyState < 2) return;
-            try {
-              const codes = await detector.detect(videoRef.current);
-              if (codes.length > 0 && codes[0].rawValue) {
-                const ok = handleScanCode(codes[0].rawValue);
-                if (ok) setCameraOpen(false);
-              }
-            } catch {
-              // ignore frame detect errors
-            }
-          }, 350);
-        } else {
-          setCameraError(
-            'Browser tidak mendukung BarcodeDetector kamera. Gunakan scanner USB atau ketik ID/Barcode di kotak scan.'
-          );
-        }
-      } catch (err) {
-        setCameraError('Tidak dapat mengakses kamera: ' + err.message);
-      }
-    };
-
-    startCamera();
-    return () => {
-      if (timer) clearInterval(timer);
-      if (stream) stream.getTracks().forEach((t) => t.stop());
-    };
-  }, [cameraOpen]);
-
-  const updateQty = (produkId, delta) => {
+  const updateQty = (produkId: number, delta: number) => {
     setCart((prev) =>
       prev
         .map((i) => {
@@ -173,23 +143,25 @@ export default function PosView({ products, user, onCheckoutSuccess }) {
           if (next > i.max_stok) return i;
           return { ...i, jumlah: next };
         })
-        .filter(Boolean)
+        .filter((item) => item !== null)
     );
   };
 
   const subtotal = cart.reduce((sum, i) => sum + i.harga_jual * i.jumlah, 0);
-  const afterDiscount = Math.max(0, subtotal - Number(diskon || 0));
-  const biayaQris = metodeBayar === 'qris' ? Math.round(afterDiscount * 0.007) : 0;
-  const totalBayar = afterDiscount + biayaQris;
   const bayarTunai = Number(uangDiterima || 0);
-  const kembalian = metodeBayar === 'tunai' ? Math.max(0, bayarTunai - totalBayar) : 0;
+  const { biayaQris, totalBayar, kembalian } = calculatePayment({
+    subtotal,
+    diskon: Number(diskon || 0),
+    metodeBayar,
+    bayarTunai,
+  });
 
   const handleCheckout = async () => {
     if (cart.length === 0) return;
     setLoading(true);
     setErrorMsg('');
     try {
-      const res = await apiFetch('/pos/checkout', {
+      const res = await apiFetch<CheckoutResponse>('/pos/checkout', {
         method: 'POST',
         body: JSON.stringify({
           items: cart.map((i) => ({ produk_id: i.produk_id, jumlah: i.jumlah })),
@@ -203,46 +175,34 @@ export default function PosView({ products, user, onCheckoutSuccess }) {
       if (metodeBayar === 'qris') {
         setQrisModal({
           trx: res.data,
-          kode_transaksi: res.data.kode_transaksi,
-          total_bayar: res.data.total_bayar,
-          biaya_admin: res.data.biaya_admin,
           qris_url: res.data.qris_url || res.midtrans?.qr_url,
-          status_pembayaran: res.data.status_pembayaran,
           midtrans_error: res.midtrans?.ok === false ? res.midtrans?.raw?.status_message || res.midtrans?.message : null,
         });
       } else {
-        printReceipt(res.data, user?.nama);
+        printReceipt(res.data, user.nama);
       }
       setCart([]);
-      setDiskon(0);
+      setDiskon('0');
       setUangDiterima('');
       setNoWa('');
-      onCheckoutSuccess?.();
+      onCheckoutSuccess();
     } catch (err) {
-      setErrorMsg(err.message);
+      setErrorMsg(errorMessage(err));
     } finally {
       setLoading(false);
     }
   };
 
   const handleCheckQrisStatus = async () => {
-    if (!qrisModal?.kode_transaksi) return;
+    if (!qrisModal?.trx.kode_transaksi) return;
     setCheckingQris(true);
     try {
-      const res = await apiFetch(`/pos/qris-status/${qrisModal.kode_transaksi}`);
-      setQrisModal((prev) => {
-        const updated = {
-          ...prev,
-          status_pembayaran: res.status_pembayaran,
-          trx: prev.trx ? { ...prev.trx, status_pembayaran: res.status_pembayaran } : null,
-        };
-        if (res.status_pembayaran === 'paid' && updated.trx) {
-          printReceipt(updated.trx, user?.nama);
-        }
-        return updated;
-      });
+      const res = await apiFetch<{ status_pembayaran: string }>(`/pos/qris-status/${qrisModal.trx.kode_transaksi}`);
+      const trx = { ...qrisModal.trx, status_pembayaran: res.status_pembayaran };
+      setQrisModal((prev) => prev?.trx.id === trx.id ? { ...prev, trx } : prev);
+      if (trx.status_pembayaran === 'paid') printReceipt(trx, user.nama);
     } catch (err) {
-      setErrorMsg(err.message);
+      setErrorMsg(errorMessage(err));
     } finally {
       setCheckingQris(false);
     }
@@ -589,7 +549,7 @@ export default function PosView({ products, user, onCheckoutSuccess }) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => printReceipt(lastReceipt.data, user?.nama)}
+                  onClick={() => printReceipt(lastReceipt.data, user.nama)}
                   className="px-2.5 py-1 rounded-lg bg-ivory border border-border-soft hover:bg-sage/30 font-semibold flex items-center gap-1 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" /> Cetak Nota
@@ -635,15 +595,10 @@ export default function PosView({ products, user, onCheckoutSuccess }) {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <video
-              ref={videoRef}
-              className="w-full h-60 bg-ink/10 rounded-2xl object-cover"
-              playsInline
-              muted
+            <BarcodeScanner
+              onScan={(code) => { if (handleScanCode(code)) setCameraOpen(false); }}
+              unsupportedMessage="Browser tidak mendukung BarcodeDetector kamera. Gunakan scanner USB atau ketik ID/Barcode di kotak scan."
             />
-            {cameraError && (
-              <p className="text-xs text-amber-800 bg-amber-50 p-3 rounded-xl">{cameraError}</p>
-            )}
             <p className="text-xs text-ink-muted text-center">
               Arahkan kamera ke QR / barcode batang pada produk untuk otomatis masuk ke keranjang.
             </p>
@@ -668,12 +623,12 @@ export default function PosView({ products, user, onCheckoutSuccess }) {
             </div>
 
             <div>
-              <p className="text-xs text-ink-muted">{qrisModal.kode_transaksi}</p>
+              <p className="text-xs text-ink-muted">{qrisModal.trx.kode_transaksi}</p>
               <p className="text-2xl font-bold text-ink mt-0.5">
-                {formatRp(qrisModal.total_bayar)}
+                {formatRp(qrisModal.trx.total_bayar)}
               </p>
               <p className="text-[11px] text-ink-muted">
-                Termasuk biaya QRIS 0,7% ({formatRp(qrisModal.biaya_admin)})
+                Termasuk biaya QRIS 0,7% ({formatRp(qrisModal.trx.biaya_admin)})
               </p>
             </div>
 
@@ -695,12 +650,12 @@ export default function PosView({ products, user, onCheckoutSuccess }) {
               <span>Status:</span>
               <span
                 className={`px-2.5 py-0.5 rounded-full font-bold uppercase ${
-                  qrisModal.status_pembayaran === 'paid'
+                  qrisModal.trx.status_pembayaran === 'paid'
                     ? 'bg-sage text-ink'
                     : 'bg-amber-100 text-amber-800'
                 }`}
               >
-                {qrisModal.status_pembayaran}
+                {qrisModal.trx.status_pembayaran}
               </span>
             </div>
 
@@ -715,7 +670,7 @@ export default function PosView({ products, user, onCheckoutSuccess }) {
               </button>
               <button
                 type="button"
-                onClick={() => printReceipt(qrisModal.trx, user?.nama)}
+                onClick={() => printReceipt(qrisModal.trx, user.nama)}
                 className="px-4 py-2.5 rounded-xl bg-cream border border-border-soft hover:bg-mint text-ink font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" /> Nota

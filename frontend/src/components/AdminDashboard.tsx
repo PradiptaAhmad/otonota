@@ -1,38 +1,45 @@
+import type { DashboardData } from '../api/types';
+import type { TabId } from '../access';
 import { AlertCircle, CalendarClock, Package, ShoppingBag, TrendingUp } from 'lucide-react';
 import { formatRp } from '../api/client';
 
-export default function AdminDashboard({ dashboard, onNavigate }) {
-  const r = dashboard?.ringkasan || {};
+interface Props {
+  dashboard: DashboardData | null;
+  onNavigate: (tab: TabId) => void;
+}
+
+export default function AdminDashboard({ dashboard, onNavigate }: Props) {
+  const r = dashboard?.ringkasan;
   const alerts = dashboard?.fefo_alerts || [];
   const trx = dashboard?.transaksi_terbaru || [];
 
   const stats = [
     {
       label: 'Omzet Hari Ini',
-      value: formatRp(r.omzet_hari_ini || 0),
-      sub: `${r.transaksi_hari_ini || 0} transaksi POS`,
+      value: formatRp(r?.omzet_hari_ini || 0),
+      sub: `${r?.transaksi_hari_ini || 0} transaksi POS`,
       icon: TrendingUp,
       accent: 'bg-mint',
     },
     {
       label: 'Stok Menipis',
-      value: r.stok_menipis || 0,
-      sub: `dari ${r.total_produk || 0} produk aktif`,
+      value: r?.stok_menipis || 0,
+      sub: `dari ${r?.total_produk || 0} produk aktif`,
       icon: Package,
       accent: 'bg-amber-50',
       action: () => onNavigate('restock'),
     },
     {
       label: 'Peringatan FEFO (≤30h)',
-      value: r.fefo_alert_count || 0,
+      value: r?.fefo_alert_count || 0,
       sub: 'batch mendekati kedaluwarsa',
       icon: CalendarClock,
       accent: 'bg-amber-50',
     },
     {
       label: 'Menunggu Approval Pemilik',
-      value: (r.po_menunggu_approval || 0) + (r.selisih_nota_pending || 0) + (r.margin_alert_pending || 0),
-      sub: `${r.po_menunggu_approval || 0} PO • ${r.selisih_nota_pending || 0} Nota • ${r.margin_alert_pending || 0} Margin`,
+      value: (r?.po_menunggu_approval || 0) + (r?.selisih_nota_pending || 0) + (r?.margin_alert_pending || 0),
+      sub: `${r?.po_menunggu_approval || 0} PO • ${r?.selisih_nota_pending || 0} Nota • ${r?.margin_alert_pending || 0} Margin`,
       icon: AlertCircle,
       accent: 'bg-mint',
       action: () => onNavigate('restock'),
