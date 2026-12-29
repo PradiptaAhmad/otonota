@@ -1,0 +1,520 @@
+import { useEffect, useRef, useState } from 'react';
+import { Barcode, Bot, Camera, Check, ImagePlus, PackagePlus, Save, Send, Sparkles, X } from 'lucide-react';
+import { apiFetch, formatRp } from '../api/client';
+
+export default function KelolaProdukView({ products, onRefresh }) {
+  const [edits, setEdits] = useState({});
+  const [savingId, setSavingId] = useState(null);
+  const [feedback, setFeedback] = useState('');
+  const [error, setError] = useState('');
+  const [aiAnalysis, setAiAnalysis] = useState(null);
+  const [loadingAi, setLoadingAi] = useState(false);
+  const [skippedRestockIds, setSkippedRestockIds] = useState([]);
+  const [orderingId, setOrderingId] = useState(null);
+
+  // Camera Scanner State: { mode: 'new' | 'edit', product?: object } | null
+  const [scanTarget, setScanTarget] = useState(null);
+  const [cameraError, setCameraError] = useState('');
+  const videoRef = useRef(null);
+
+  const [newProd, setNewProd] = useState({
+    kode_barcode: '',
+    nama: '',
+    kategori: 'frozen',
+    satuan: 'pack',
+    harga_jual: '',
+    hpp_rata_rata: '',
+    stok_awal: 20,
+    tanggal_kadaluwarsa: '',
+    gambar: null,
+  });
+
+  const getEdit = (p, field) => edits[p.id]?.[field] ?? p[field] ?? '';
+  const setEdit = (id, field, val) => {
+    setEdits((prev) => ({
+      ...prev,
+      [id]: { ...(prev[id] || {}), [field]: val },
+    }));
+  };
+
+  const handleSaveProduct = async (p, overrideBarcode = null) => {
+    setSavingId(p.id);
+    setFeedback('');
+    setError('');
+    try {
+      const form = new FormData();
+      form.append('kode_barcode', overrideBarcode ?? getEdit(p, 'kode_barcode'));
+      form.append('nama', getEdit(p, 'nama'));
+      if (edits[p.id]?.gambarFile) {
+        form.append('gambar', edits[p.id].gambarFile);
+      }
+
+      const res = await apiFetch(`/produk/${p.id}/manage`, {
+        method: 'POST',
+        body: form,
+      });
+      setFeedback(res.message);
+      setEdits((prev) => {
+        const copy = { ...prev };
+        delete copy[p.id];
+        return copy;
+      });
+      onRefresh?.();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  // Kamera Scanner untuk langsung menempelkan QR/Barcode Batang ke produk
+  useEffect(() => {
+    if (!scanTarget) return;
+    let stream = null;
+    let timer = null;
+    setCameraError('');
+
+    const startCamera = async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+        });
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
+        }
+
+        if ('BarcodeDetector' in window) {
+          const detector = new window.BarcodeDetector({
+            formats: ['qr_code', 'ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a'],
+          });
+          timer = setInterval(async () => {
+            if (!videoRef.current || videoRef.current.readyState < 2) return;
+            try {
+              const codes = await detector.detect(videoRef.current);
+              if (codes.length > 0 && codes[0].rawValue) {
+                const scanned = codes[0].rawValue.trim();
+                const currentTarget = scanTarget;
+                setScanTarget(null);
+
+                if (currentTarget.mode === 'new') {
+                  setNewProd((prev) => ({ ...prev, kode_barcode: scanned }));
+                  setFeedback(`Barcode ${scanned} ditempelkan ke form produk baru.`);
+                } else if (currentTarget.mode === 'edit' && currentTarget.product) {
+                  setEdit(currentTarget.product.id, 'kode_barcode', scanned);
+                  await handleSaveProduct(currentTarget.product, scanned);
+                }
+              }
+            } catch {
+              // ignore frame detect errors
+            }
+          }, 350);
+        } else {
+          setCameraError(
+            'Browser tidak mendukung BarcodeDetector kamera. Gunakan scanner USB atau ketik kode secara manual.'
+          );
+        }
+      } catch (err) {
+        setCameraError('Tidak dapat mengakses kamera: ' + err.message);
+      }
+    };
+
+    startCamera();
+    return () => {
+      if (timer) clearInterval(timer);
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+    };
+  }, [scanTarget]);
+
+  const handleAddProduct = async (e) => {
+    e.preventDefault();
+    setFeedback('');
+    setError('');
+    try {
+      const form = new FormData();
+      form.append('kode_barcode', newProd.kode_barcode);
+      form.append('nama', newProd.nama);
+      form.append('kategori', newProd.kategori);
+      form.append('satuan', newProd.satuan);
+      form.append('harga_jual', newProd.harga_jual);
+      form.append('hpp_rata_rata', newProd.hpp_rata_rata);
+      form.append('stok_awal', newProd.stok_awal);
+      if (newProd.tanggal_kadaluwarsa) {
+        form.append('tanggal_kadaluwarsa', newProd.tanggal_kadaluwarsa);
+      }
+      if (newProd.gambar) {
+        form.append('gambar', newProd.gambar);
+      }
+
+      const res = await apiFetch('/produk', {
+        method: 'POST',
+        body: form,
+      });
+      setFeedback(res.message);
+      setNewProd({
+        kode_barcode: '',
+        nama: '',
+        kategori: 'frozen',
+        satuan: 'pack',
+        harga_jual: '',
+        hpp_rata_rata: '',
+        stok_awal: 20,
+        tanggal_kadaluwarsa: '',
+        gambar: null,
+      });
+      onRefresh?.();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleRunAiWeekly = async () => {
+    setLoadingAi(true);
+    setError('');
+    try {
+      const res = await apiFetch('/produk/ai-weekly-analysis');
+      setAiAnalysis(res);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoadingAi(false);
+    }
+  };
+
+  const handleOrderToSupplier = async (item) => {
+    setOrderingId(item.produk_id);
+    setFeedback('');
+    setError('');
+    try {
+      const res = await apiFetch(`/produk/${item.produk_id}/request-restock`, {
+        method: 'POST',
+        body: JSON.stringify({ jumlah: item.rekomendasi_qty }),
+      });
+      setFeedback(res.message);
+      setSkippedRestockIds((prev) => [...prev, item.produk_id]);
+      onRefresh?.();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setOrderingId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {feedback && (
+        <div className="p-3 rounded-xl bg-mint border border-sage/40 text-xs font-semibold text-ink">
+          {feedback}
+        </div>
+      )}
+      {error && (
+        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-800">
+          {error}
+        </div>
+      )}
+
+      {/* Panel Analisis Penjualan */}
+      <div className="bg-ivory border border-border-soft rounded-2xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-bold text-base flex items-center gap-2">
+              <Bot className="w-5 h-5 text-sage-dark" />
+              Analisis Penjualan
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={handleRunAiWeekly}
+            disabled={loadingAi}
+            className="px-4 py-2 rounded-xl bg-sage hover:bg-sage-dark text-ink font-bold text-xs flex items-center gap-1.5 cursor-pointer shrink-0"
+          >
+            <Sparkles className="w-4 h-4" />
+            {loadingAi ? 'Menganalisis...' : 'Jalankan Analisis Penjualan'}
+          </button>
+        </div>
+
+        {aiAnalysis && (
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="p-3.5 rounded-xl bg-cream/70 border border-border-soft space-y-1">
+                <p className="font-bold text-ink">Recap 1 Minggu Terakhir</p>
+                <p className="text-ink-muted leading-relaxed">{aiAnalysis.recap_analisis}</p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-mint/60 border border-sage/30 space-y-1">
+                <p className="font-bold text-ink">Perkiraan Penjualan Saat Ini</p>
+                <p className="text-ink-muted leading-relaxed">{aiAnalysis.perkiraan_penjualan}</p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 space-y-1">
+                <p className="font-bold text-amber-900">Kendala &amp; Risiko</p>
+                <p className="text-amber-800 leading-relaxed">{aiAnalysis.kendala}</p>
+              </div>
+            </div>
+
+            {aiAnalysis.kandidat_restock?.length > 0 && (
+              <div className="space-y-2">
+                <p className="font-bold text-ink">
+                  Barang Hampir Habis — Keputusan Pegawai (Pesan ke Supplier atau Tunda):
+                </p>
+                <div className="space-y-2">
+                  {aiAnalysis.kandidat_restock
+                    .filter((i) => !skippedRestockIds.includes(i.produk_id))
+                    .map((item) => (
+                      <div
+                        key={item.produk_id}
+                        className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-cream/50 border border-border-soft"
+                      >
+                        <div>
+                          <span className="font-bold text-sm text-ink">{item.nama}</span>
+                          {item.stok < 10 && (
+                            <span className="ml-2 px-2 py-0.5 rounded-full bg-red-100 text-red-800 font-bold text-[10px]">
+                              Segera Restock (Sisa {item.stok})
+                            </span>
+                          )}
+                          <p className="text-ink-muted mt-0.5">
+                            Terjual 7h: {item.terjual_7_hari} • Habis dlm ~{item.estimasi_habis_hari} hari • Saran pesan: <strong>{item.rekomendasi_qty}</strong> ke {item.pemasok_utama || 'Supplier'}
+                          </p>
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setSkippedRestockIds((prev) => [...prev, item.produk_id])}
+                            className="px-3 py-1.5 rounded-lg bg-ivory border border-border-soft hover:bg-cream font-semibold cursor-pointer"
+                          >
+                            Jangan Restock
+                          </button>
+                          <button
+                            type="button"
+                            disabled={orderingId === item.produk_id}
+                            onClick={() => handleOrderToSupplier(item)}
+                            className="px-3.5 py-1.5 rounded-lg bg-sage hover:bg-sage-dark text-ink font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            {orderingId === item.produk_id ? 'Mengirim...' : 'Pesan ke Supplier (WA)'}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Tambah Produk Baru (Gudang & Pemilik) */}
+      <form onSubmit={handleAddProduct} className="bg-ivory border border-border-soft rounded-2xl p-5 space-y-3">
+        <h2 className="font-bold text-base flex items-center gap-2">
+          <PackagePlus className="w-5 h-5 text-sage-dark" />
+          Tambah Produk Baru (QR / Barcode Batang &amp; Gambar)
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+          <div className="flex gap-1.5">
+            <input
+              required
+              placeholder="QR / Barcode Batang"
+              value={newProd.kode_barcode}
+              onChange={(e) => setNewProd({ ...newProd, kode_barcode: e.target.value })}
+              className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-cream border border-border-soft font-mono"
+            />
+            <button
+              type="button"
+              onClick={() => setScanTarget({ mode: 'new' })}
+              title="Buka Kamera Scan QR/Barcode"
+              className="px-2.5 py-2 rounded-xl bg-mint hover:bg-sage/50 border border-sage/30 text-ink flex items-center justify-center cursor-pointer shrink-0"
+            >
+              <Camera className="w-4 h-4 text-sage-dark" />
+            </button>
+          </div>
+          <input
+            required
+            placeholder="Nama Produk"
+            value={newProd.nama}
+            onChange={(e) => setNewProd({ ...newProd, nama: e.target.value })}
+            className="px-3 py-2 rounded-xl bg-cream border border-border-soft"
+          />
+          <select
+            value={newProd.kategori}
+            onChange={(e) => setNewProd({ ...newProd, kategori: e.target.value })}
+            className="px-3 py-2 rounded-xl bg-cream border border-border-soft"
+          >
+            <option value="frozen">Frozen Food</option>
+            <option value="bahan_dapur">Bahan Dapur</option>
+            <option value="sembako">Sembako</option>
+            <option value="minuman">Minuman</option>
+            <option value="lainnya">Lainnya</option>
+          </select>
+          <label className="flex items-center gap-2 px-3 py-2 rounded-xl bg-cream border border-dashed border-sage cursor-pointer truncate">
+            <ImagePlus className="w-4 h-4 text-sage-dark shrink-0" />
+            <span className="truncate">{newProd.gambar ? newProd.gambar.name : 'Upload Gambar Produk'}</span>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => setNewProd({ ...newProd, gambar: e.target.files?.[0] || null })}
+              className="hidden"
+            />
+          </label>
+          <input
+            required
+            type="number"
+            placeholder="Harga Jual (Rp)"
+            value={newProd.harga_jual}
+            onChange={(e) => setNewProd({ ...newProd, harga_jual: e.target.value })}
+            className="px-3 py-2 rounded-xl bg-cream border border-border-soft"
+          />
+          <input
+            required
+            type="number"
+            placeholder="HPP Awal (Rp)"
+            value={newProd.hpp_rata_rata}
+            onChange={(e) => setNewProd({ ...newProd, hpp_rata_rata: e.target.value })}
+            className="px-3 py-2 rounded-xl bg-cream border border-border-soft"
+          />
+          <input
+            type="number"
+            placeholder="Stok Awal"
+            value={newProd.stok_awal}
+            onChange={(e) => setNewProd({ ...newProd, stok_awal: e.target.value })}
+            className="px-3 py-2 rounded-xl bg-cream border border-border-soft"
+          />
+          <button
+            type="submit"
+            className="py-2 rounded-xl bg-sage hover:bg-sage-dark text-ink font-bold cursor-pointer"
+          >
+            + Simpan Produk Baru
+          </button>
+        </div>
+      </form>
+
+      {/* Kelola Barcode & Gambar Semua Produk */}
+      <div className="bg-ivory border border-border-soft rounded-2xl p-5 space-y-4">
+        <div>
+          <h2 className="font-bold text-base flex items-center gap-2">
+            <Barcode className="w-5 h-5 text-sage-dark" />
+            Kelola QR / Barcode Batang &amp; Gambar Produk
+          </h2>
+          <p className="text-xs text-ink-muted mt-0.5">
+            Klik ikon kamera untuk scan QR/barcode batang dan menempelkannya otomatis ke produk. Perubahan gambar berlaku untuk semua produk dengan nama yang sama.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {products.map((p) => {
+            const previewUrl = edits[p.id]?.previewUrl || p.gambar_url || '/images/products/tepung.svg';
+            return (
+              <div
+                key={p.id}
+                className="border border-border-soft rounded-2xl p-4 bg-cream/40 flex gap-3.5 items-start"
+              >
+                <div className="w-24 shrink-0 space-y-2">
+                  <img
+                    src={previewUrl}
+                    alt={p.nama}
+                    className="w-24 h-24 object-contain rounded-xl bg-ivory border border-border-soft p-1.5"
+                  />
+                  <label className="block text-center py-1 px-2 rounded-lg bg-mint hover:bg-sage/50 text-[11px] font-semibold cursor-pointer">
+                    Ganti Foto
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setEdit(p.id, 'gambarFile', file);
+                        setEdit(p.id, 'previewUrl', URL.createObjectURL(file));
+                      }}
+                    />
+                  </label>
+                </div>
+
+                <div className="flex-1 min-w-0 space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono font-bold text-[11px] px-2 py-0.5 rounded bg-mint">
+                        ID #{p.id}
+                      </span>
+                      {p.total_stok < 10 && (
+                        <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-800 border border-red-200 font-bold text-[10px]">
+                          Segera Restock
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-ink-muted">
+                      Stok: <strong className={p.total_stok < 10 ? 'text-red-700' : ''}>{p.total_stok}</strong> • {formatRp(p.harga_jual)}
+                    </span>
+                  </div>
+
+                  <input
+                    value={getEdit(p, 'nama')}
+                    onChange={(e) => setEdit(p.id, 'nama', e.target.value)}
+                    className="w-full px-3 py-1.5 rounded-xl bg-ivory border border-border-soft font-semibold"
+                  />
+
+                  <div className="flex gap-1.5">
+                    <input
+                      value={getEdit(p, 'kode_barcode')}
+                      onChange={(e) => setEdit(p.id, 'kode_barcode', e.target.value)}
+                      placeholder="QR / Barcode Batang"
+                      className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-ivory border border-border-soft font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setScanTarget({ mode: 'edit', product: p })}
+                      title="Scan QR/Barcode pakai Kamera & Tempel Otomatis"
+                      className="px-2.5 py-1.5 rounded-xl bg-mint hover:bg-sage/50 border border-sage/30 text-ink flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      <Camera className="w-4 h-4 text-sage-dark" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingId === p.id}
+                      onClick={() => handleSaveProduct(p)}
+                      className="px-3 py-1.5 rounded-xl bg-sage hover:bg-sage-dark text-ink font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      {savingId === p.id ? '...' : 'Simpan'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Modal Kamera Scan QR/Barcode untuk Tempel Otomatis */}
+      {scanTarget && (
+        <div className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4">
+          <div className="bg-ivory border border-border-soft rounded-3xl p-5 w-full max-w-md space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-base flex items-center gap-2">
+                <Camera className="w-5 h-5 text-sage-dark" />
+                {scanTarget.mode === 'new'
+                  ? 'Scan QR / Barcode Produk Baru'
+                  : `Scan QR untuk #${scanTarget.product?.id} ${scanTarget.product?.nama}`}
+              </h3>
+              <button
+                onClick={() => setScanTarget(null)}
+                className="w-8 h-8 rounded-xl bg-cream flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <video
+              ref={videoRef}
+              className="w-full h-60 bg-ink/10 rounded-2xl object-cover"
+              playsInline
+              muted
+            />
+            {cameraError && (
+              <p className="text-xs text-amber-800 bg-amber-50 p-3 rounded-xl">{cameraError}</p>
+            )}
+            <p className="text-xs text-ink-muted text-center">
+              Arahkan kamera ke QR / barcode batang — kode akan otomatis ditempelkan ke produk ini.
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
