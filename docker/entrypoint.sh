@@ -28,7 +28,7 @@ php artisan optimize
 # Exec FrankenPHP via Octane
 echo "Starting Octane FrankenPHP server..."
 exec php artisan octane:frankenphp \
-    --host=0.0.0.0 \
+    --host=127.0.0.1 \
     --port=8000 \
     --workers="${OCTANE_WORKERS:-auto}" \
     --max-requests="${OCTANE_MAX_REQUESTS:-500}"
