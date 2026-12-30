@@ -59,6 +59,8 @@ Route::middleware('api.token')->group(function () {
     Route::middleware('role:perm:penerimaan')->group(function () {
         Route::get('/penerimaan', [PenerimaanController::class, 'index']);
         Route::post('/penerimaan/po/{po}/reconcile', [PenerimaanController::class, 'reconcile']);
+        Route::post('/goods-receipts/upload-receipt', [PenerimaanController::class, 'uploadReceipt']);
+        Route::get('/receipts/presigned-url', [PenerimaanController::class, 'receiptPresignedUrl']);
     });
 
     // Kelola Produk (QR/Barcode & Gambar + Analisis AI Groq + Request Restock)

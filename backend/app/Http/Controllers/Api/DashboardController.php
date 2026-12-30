@@ -11,20 +11,33 @@ use App\Models\RekomendasiHarga;
 use App\Models\TransaksiPenjualan;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
     public function index(): JsonResponse
     {
         $today = Carbon::today();
-        $omzetHariIni = (float) TransaksiPenjualan::whereDate('waktu_transaksi', $today)->sum('total_bayar');
-        $transaksiHariIni = TransaksiPenjualan::whereDate('waktu_transaksi', $today)->count();
+        $todayStats = TransaksiPenjualan::whereDate('waktu_transaksi', $today)
+            ->selectRaw('COALESCE(SUM(total_bayar), 0) as omzet, COUNT(*) as jumlah')
+            ->first();
 
-        $produks = Produk::with('batches')->where('aktif', true)->get();
-        $stokMenipis = $produks->filter(fn ($p) => $p->batches->sum('jumlah_sisa') <= $p->stok_minimum)->count();
+        $omzetHariIni = (float) ($todayStats?->omzet ?? 0);
+        $transaksiHariIni = (int) ($todayStats?->jumlah ?? 0);
+
+        $stockStats = DB::table('produk')
+            ->leftJoin('batch_stok', 'batch_stok.produk_id', '=', 'produk.id')
+            ->where('produk.aktif', true)
+            ->groupBy('produk.id', 'produk.stok_minimum')
+            ->selectRaw('produk.id, produk.stok_minimum, COALESCE(SUM(batch_stok.jumlah_sisa), 0) as total_stok')
+            ->get();
+
+        $totalProduk = $stockStats->count();
+        $stokMenipis = $stockStats->filter(fn ($row) => (int) $row->total_stok <= (int) $row->stok_minimum)->count();
 
         // Peringatan FEFO: batch sisa > 0 dengan tanggal kedaluwarsa <= 30 hari dari sekarang
-        $fefoAlerts = BatchStok::with('produk')
+        $fefoAlerts = BatchStok::with('produk:id,nama,kategori')
+            ->select(['id', 'kode_batch', 'produk_id', 'jumlah_sisa', 'tanggal_kadaluwarsa'])
             ->where('jumlah_sisa', '>', 0)
             ->whereNotNull('tanggal_kadaluwarsa')
             ->whereDate('tanggal_kadaluwarsa', '<=', Carbon::now()->addDays(30))
@@ -32,6 +45,7 @@ class DashboardController extends Controller
             ->get()
             ->map(function ($b) {
                 $sisaHari = Carbon::today()->diffInDays($b->tanggal_kadaluwarsa, false);
+
                 return [
                     'batch_id' => $b->id,
                     'kode_batch' => $b->kode_batch,
@@ -52,7 +66,7 @@ class DashboardController extends Controller
             'ringkasan' => [
                 'omzet_hari_ini' => $omzetHariIni,
                 'transaksi_hari_ini' => $transaksiHariIni,
-                'total_produk' => $produks->count(),
+                'total_produk' => $totalProduk,
                 'stok_menipis' => $stokMenipis,
                 'fefo_alert_count' => $fefoAlerts->count(),
                 'po_menunggu_approval' => $poMenunggu,
