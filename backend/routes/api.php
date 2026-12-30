@@ -1,6 +1,22 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\Crud\AiAgentLogController;
+use App\Http\Controllers\Api\Crud\GoodsReceiptController;
+use App\Http\Controllers\Api\Crud\GoodsReceiptItemController;
+use App\Http\Controllers\Api\Crud\MarginAlertController;
+use App\Http\Controllers\Api\Crud\ProductBatchController;
+use App\Http\Controllers\Api\Crud\ProductController as CrudProductController;
+use App\Http\Controllers\Api\Crud\PurchaseOrderController;
+use App\Http\Controllers\Api\Crud\PurchaseOrderItemController;
+use App\Http\Controllers\Api\Crud\RoleController;
+use App\Http\Controllers\Api\Crud\SaleController;
+use App\Http\Controllers\Api\Crud\SaleItemController;
+use App\Http\Controllers\Api\Crud\ShortageResolutionController;
+use App\Http\Controllers\Api\Crud\StoreController;
+use App\Http\Controllers\Api\Crud\SupplierController;
+use App\Http\Controllers\Api\Crud\SupplierQuoteController;
+use App\Http\Controllers\Api\Crud\UserController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\MarginController;
 use App\Http\Controllers\Api\NotifikasiController;
@@ -9,6 +25,7 @@ use App\Http\Controllers\Api\PenerimaanController;
 use App\Http\Controllers\Api\PosController;
 use App\Http\Controllers\Api\ProdukController;
 use App\Http\Controllers\Api\RestockController;
+use App\Http\Controllers\Api\SuperadminApiController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => response()->json([
@@ -93,5 +110,41 @@ Route::middleware('api.token')->group(function () {
         Route::post('/usersrole', [PegawaiController::class, 'storeRole']);
         Route::put('/usersrole/{role}', [PegawaiController::class, 'updateRole']);
         Route::delete('/usersrole/{role}', [PegawaiController::class, 'deleteRole']);
+        Route::put('/store/features', [PegawaiController::class, 'updateStoreFeatures']);
+    });
+});
+
+// Standard RESTful CRUD Resources (16 Core ERD Tables)
+Route::get('/stores/{store}/features', [StoreController::class, 'features']);
+Route::apiResources([
+    'stores' => StoreController::class,
+    'roles' => RoleController::class,
+    'users' => UserController::class,
+    'suppliers' => SupplierController::class,
+    'products' => CrudProductController::class,
+    'supplier-quotes' => SupplierQuoteController::class,
+    'purchase-orders' => PurchaseOrderController::class,
+    'purchase-order-items' => PurchaseOrderItemController::class,
+    'goods-receipts' => GoodsReceiptController::class,
+    'goods-receipt-items' => GoodsReceiptItemController::class,
+    'shortage-resolutions' => ShortageResolutionController::class,
+    'product-batches' => ProductBatchController::class,
+    'sales' => SaleController::class,
+    'sale-items' => SaleItemController::class,
+    'margin-alerts' => MarginAlertController::class,
+    'ai-agent-logs' => AiAgentLogController::class,
+]);
+
+// Isolated Superadmin API (React /superadmin portal)
+Route::prefix('superadmin')->group(function () {
+    Route::post('/login', [SuperadminApiController::class, 'login']);
+    Route::middleware('superadmin.api')->group(function () {
+        Route::post('/logout', [SuperadminApiController::class, 'logout']);
+        Route::get('/dashboard', [SuperadminApiController::class, 'dashboard']);
+        Route::post('/stores', [SuperadminApiController::class, 'createStore']);
+        Route::post('/stores/{store}/admin', [SuperadminApiController::class, 'assignStoreAdmin']);
+        Route::put('/stores/{store}/admin/{user}', [SuperadminApiController::class, 'updateStoreAdmin']);
+        Route::post('/stores/{store}/features', [SuperadminApiController::class, 'updateStoreFeatures']);
+        Route::post('/stores/{store}/ai-limit', [SuperadminApiController::class, 'updateAiLimit']);
     });
 });

@@ -16,6 +16,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'api.token' => \App\Http\Middleware\ApiTokenMiddleware::class,
             'role' => \App\Http\Middleware\RoleMiddleware::class,
+            'superadmin.auth' => \App\Http\Middleware\SuperadminAuthMiddleware::class,
+            'superadmin.api' => \App\Http\Middleware\SuperadminApiMiddleware::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

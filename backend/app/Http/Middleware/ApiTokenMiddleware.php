@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Pengguna;
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -13,9 +14,21 @@ class ApiTokenMiddleware
     {
         $token = $request->bearerToken();
         if ($token) {
-            $user = Pengguna::where('api_token', $token)->where('aktif', true)->first();
-            if ($user) {
-                $request->attributes->set('auth_user', $user);
+            $pengguna = Pengguna::where('api_token', $token)->where('aktif', true)->first();
+            if ($pengguna) {
+                $request->attributes->set('auth_user', $pengguna);
+
+                return $next($request);
+            }
+
+            $clientUser = User::with(['store', 'customRole'])
+                ->where('api_token', $token)
+                ->where('is_active', true)
+                ->whereIn('role', ['OWNER', 'STAFF'])
+                ->first();
+            if ($clientUser) {
+                $request->attributes->set('auth_user', $clientUser);
+
                 return $next($request);
             }
         }
@@ -25,6 +38,7 @@ class ApiTokenMiddleware
             $user = Pengguna::find($request->header('X-Demo-User-Id'));
             if ($user) {
                 $request->attributes->set('auth_user', $user);
+
                 return $next($request);
             }
         }
