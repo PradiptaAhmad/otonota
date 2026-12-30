@@ -45,7 +45,7 @@ otonota/
 
 ## Persiapan & Menjalankan Komponen
 
-> Saat ini ketiga sub-proyek (`backend/`, `frontend/`, `mobile/`) masih berupa template awal masing-masing framework.
+> Panduan struktur kode dan pemeriksaan frontend tersedia di [frontend/README.md](frontend/README.md).
 
 ### 1. Backend (`backend/`)
 
@@ -71,7 +71,7 @@ composer run test
 
 ### 2. Frontend Web (`frontend/`)
 
-**Prasyarat:** Node.js & npm.
+**Prasyarat:** Node.js 24 atau 26 dan npm.
 
 ```bash
 cd frontend
@@ -82,8 +82,10 @@ npm run dev
 Skrip lain yang tersedia:
 
 ```bash
-npm run build   # Type-check (tsc -b) dan build produksi (vite build)
-npm run lint    # Jalankan ESLint
+npm run typecheck # Periksa tipe TypeScript
+npm test          # Uji akses halaman dan perhitungan pembayaran POS
+npm run build     # Type-check (tsc -b) dan build produksi (vite build)
+npm run lint      # Jalankan Oxlint
 npm run preview # Pratinjau hasil build
 ```
 
