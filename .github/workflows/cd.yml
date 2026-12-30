@@ -1,0 +1,176 @@
+name: CD
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Optional existing image tag to deploy/rollback (e.g. sha-a1b2c3d). Leave empty to build and deploy current commit.'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: Run CI Checks
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.image_tag == '' }}
+    uses: ./.github/workflows/ci.yml
+    with:
+      run_docker_check: false
+
+  build-and-push:
+    name: Build & Push (${{ matrix.target }})
+    needs: [ci]
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.image_tag == '' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [backend, frontend]
+    outputs:
+      image_tag: ${{ steps.meta.outputs.sha_tag }}
+      ghcr_owner: ${{ steps.meta.outputs.ghcr_owner }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compute image metadata
+        id: meta
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          SHA_TAG="sha-$(echo "${{ github.sha }}" | cut -c1-7)"
+          echo "ghcr_owner=${OWNER}" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=${SHA_TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push ${{ matrix.target }} image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          target: ${{ matrix.target }}
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.ghcr_owner }}/otonota-${{ matrix.target }}:${{ steps.meta.outputs.sha_tag }}
+            ghcr.io/${{ steps.meta.outputs.ghcr_owner }}/otonota-${{ matrix.target }}:latest
+          build-args: |
+            VITE_APP_NAME=${{ vars.VITE_APP_NAME || 'Otonota' }}
+            VITE_API_URL=${{ vars.VITE_API_URL || '' }}
+          cache-from: type=gha,scope=${{ matrix.target }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.target }}
+
+  deploy:
+    name: Deploy to Production VPS
+    needs: [build-and-push]
+    if: ${{ !failure() && !cancelled() && (needs.build-and-push.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.image_tag != '')) }}
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve deploy parameters
+        id: deploy_meta
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          TAG="${{ inputs.image_tag || needs.build-and-push.outputs.image_tag }}"
+          echo "ghcr_owner=${OWNER}" >> "$GITHUB_OUTPUT"
+          echo "image_tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup SSH key
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "$VPS_PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts
+
+      - name: Sync Docker Compose files to VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_DEPLOY_PATH: ${{ secrets.VPS_DEPLOY_PATH }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "$VPS_PORT" "${VPS_USER}@${VPS_HOST}" \
+            "mkdir -p '${VPS_DEPLOY_PATH}'"
+          scp -i ~/.ssh/deploy_key -P "$VPS_PORT" \
+            docker-compose.yml docker-compose.prod.yml \
+            "${VPS_USER}@${VPS_HOST}:${VPS_DEPLOY_PATH}/"
+
+      - name: Authenticate GHCR and deploy stack on VPS
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_ACTOR: ${{ github.actor }}
+          GHCR_OWNER: ${{ steps.deploy_meta.outputs.ghcr_owner }}
+          IMAGE_TAG: ${{ steps.deploy_meta.outputs.image_tag }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_DEPLOY_PATH: ${{ secrets.VPS_DEPLOY_PATH }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | ssh -i ~/.ssh/deploy_key -p "$VPS_PORT" "${VPS_USER}@${VPS_HOST}" \
+            "docker login ghcr.io -u '${GHCR_ACTOR}' --password-stdin"
+
+          ssh -i ~/.ssh/deploy_key -p "$VPS_PORT" "${VPS_USER}@${VPS_HOST}" \
+            "GHCR_OWNER='${GHCR_OWNER}' IMAGE_TAG='${IMAGE_TAG}' VPS_DEPLOY_PATH='${VPS_DEPLOY_PATH}' bash -s" <<'EOF'
+          set -euo pipefail
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+
+          cd "$VPS_DEPLOY_PATH"
+
+          if [ ! -f .env ]; then
+            echo "Error: .env file not found in $VPS_DEPLOY_PATH" >&2
+            exit 1
+          fi
+
+          COMPOSE_CMD="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
+
+          GHCR_OWNER="$GHCR_OWNER" IMAGE_TAG="$IMAGE_TAG" $COMPOSE_CMD pull backend frontend
+          GHCR_OWNER="$GHCR_OWNER" IMAGE_TAG="$IMAGE_TAG" $COMPOSE_CMD up -d --no-build --remove-orphans
+
+          for svc in backend frontend; do
+            cid=$($COMPOSE_CMD ps -q "$svc")
+            if [ -z "$cid" ]; then
+              echo "Error: container for service $svc not found" >&2
+              exit 1
+            fi
+            for i in $(seq 1 45); do
+              status=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid")
+              if [ "$status" = "healthy" ]; then
+                echo "Service $svc is healthy."
+                break
+              fi
+              if [ "$status" = "unhealthy" ] || [ "$i" -eq 45 ]; then
+                echo "Error: service $svc failed healthcheck (status: $status)" >&2
+                $COMPOSE_CMD logs --tail=50 "$svc"
+                exit 1
+              fi
+              sleep 2
+            done
+          done
+
+          docker image prune -f
+          EOF
