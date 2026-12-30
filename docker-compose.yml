@@ -53,7 +53,7 @@ services:
 
   backend:
     build:
-      context: ./backend
+      context: .
       target: backend
     container_name: ${COMPOSE_PROJECT_NAME:-laravel}_backend
     env_file:
