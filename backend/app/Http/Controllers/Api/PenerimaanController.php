@@ -19,12 +19,46 @@ class PenerimaanController extends Controller
         private readonly ReceiptStorageService $receiptStorage,
     ) {}
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $list = PenerimaanBarang::with(['pesananPembelian.pemasok', 'pengguna:id,nama', 'items.produk'])
-            ->orderByDesc('waktu_terima')
-            ->limit(25)
-            ->get();
+        $query = PenerimaanBarang::with(['pesananPembelian.pemasok', 'pengguna:id,nama', 'items.produk'])
+            ->orderByDesc('waktu_terima');
+
+        $hasDateFilter = $request->filled('tanggal') || $request->filled('bulan') || $request->filled('tahun');
+
+        if ($request->filled('tanggal')) {
+            $query->whereDate('waktu_terima', $request->string('tanggal')->toString());
+        } else {
+            if ($request->filled('tahun')) {
+                $query->whereYear('waktu_terima', $request->integer('tahun'));
+            }
+            if ($request->filled('bulan')) {
+                $query->whereMonth('waktu_terima', $request->integer('bulan'));
+            }
+        }
+
+        // Default: tampilkan 1 minggu terakhir saja agar ringan jika tidak ada filter tanggal/bulan/tahun
+        if (! $hasDateFilter) {
+            $query->where('waktu_terima', '>=', now()->subDays(7));
+        }
+
+        if ($request->filled('q')) {
+            $search = '%' . mb_strtolower(trim($request->string('q')->toString())) . '%';
+            $query->where(function ($sub) use ($search) {
+                $sub->whereRaw('LOWER(kode_penerimaan) LIKE ?', [$search])
+                    ->orWhereHas('pesananPembelian', function ($poQ) use ($search) {
+                        $poQ->whereRaw('LOWER(kode_po) LIKE ?', [$search])
+                            ->orWhereHas('pemasok', fn ($supQ) => $supQ->whereRaw('LOWER(nama) LIKE ?', [$search]));
+                    });
+            });
+        }
+
+        $list = $query->limit(50)->get()->map(function (PenerimaanBarang $p) {
+            $arr = $p->toArray();
+            $arr['foto_nota_url'] = $this->receiptStorage->getTemporaryUrl($p->foto_nota_path);
+
+            return $arr;
+        });
 
         $incomingPo = PesananPembelian::with(['pemasok', 'items.produk'])
             ->whereIn('status', ['SENT_TO_SUPPLIER', 'APPROVED', 'PARTIAL_RECEIVED', 'BACKORDER'])
@@ -34,6 +68,13 @@ class PenerimaanController extends Controller
         return response()->json([
             'penerimaan' => $list,
             'incoming_po' => $incomingPo,
+            'filter_applied' => [
+                'default_7_days' => ! $hasDateFilter,
+                'tanggal' => $request->input('tanggal'),
+                'bulan' => $request->input('bulan'),
+                'tahun' => $request->input('tahun'),
+                'q' => $request->input('q'),
+            ],
         ]);
     }
 

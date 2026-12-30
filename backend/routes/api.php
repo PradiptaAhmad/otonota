@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\Crud\SupplierQuoteController;
 use App\Http\Controllers\Api\Crud\UserController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\MarginController;
+use App\Http\Controllers\Api\MonthlyReportController;
 use App\Http\Controllers\Api\NotifikasiController;
 use App\Http\Controllers\Api\PegawaiController;
 use App\Http\Controllers\Api\PenerimaanController;
@@ -61,6 +62,8 @@ Route::middleware('api.token')->group(function () {
         Route::post('/penerimaan/po/{po}/reconcile', [PenerimaanController::class, 'reconcile']);
         Route::post('/goods-receipts/upload-receipt', [PenerimaanController::class, 'uploadReceipt']);
         Route::get('/receipts/presigned-url', [PenerimaanController::class, 'receiptPresignedUrl']);
+        Route::get('/laporan/bulanan', [MonthlyReportController::class, 'summary']);
+        Route::get('/laporan/bulanan/export', [MonthlyReportController::class, 'exportExcel']);
     });
 
     // Kelola Produk (QR/Barcode & Gambar + Analisis AI Groq + Request Restock)
