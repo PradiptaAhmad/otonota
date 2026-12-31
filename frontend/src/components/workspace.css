@@ -1,0 +1,756 @@
+/* OTONOTA workspace */
+.app {
+  --rail: 238px;
+  --edge: 16px;
+  --space: clamp(18px, 2vw, 34px);
+}
+.app aside {
+  left: var(--edge);
+  top: var(--edge);
+  bottom: var(--edge);
+  width: var(--rail);
+  border: 0;
+  border-radius: 24px;
+  padding: 0 14px 16px;
+  background: var(--pine);
+  color: white;
+}
+.app .workspace {
+  margin-left: calc(var(--rail) + var(--edge));
+}
+.app .brand {
+  padding: 0 14px;
+  min-height: 82px;
+  border-bottom: 1px solid #ffffff21;
+}
+.app .brand img {
+  width: 158px;
+}
+.app nav {
+  scrollbar-color: #9bbc86 transparent;
+}
+.app nav small {
+  margin: 20px 14px 9px;
+  color: #aecdbd;
+  font-size: 10.5px;
+  letter-spacing: 1.5px;
+}
+.app nav button {
+  background: transparent;
+  color: #ecf4eb;
+  font-size: 14px;
+  font-weight: 550;
+  min-height: 44px;
+  margin: 3px 0;
+  padding: 9px 14px;
+  border-radius: 12px;
+  transition:
+    background-color 0.18s,
+    color 0.18s,
+    transform 0.18s;
+}
+.app nav button:not(.active):hover {
+  background: #ffffff15;
+  color: white;
+  transform: translateX(2px);
+}
+.app nav button.active {
+  color: var(--pine);
+  background: var(--lime);
+  font-weight: 800;
+}
+.app nav button.active svg {
+  color: inherit;
+  stroke-width: 2.3;
+}
+.app nav .tag {
+  min-width: 21px;
+  justify-content: center;
+  padding: 3px 6px;
+  background: var(--lime);
+  color: var(--pine);
+}
+.app nav .active .tag {
+  color: white;
+  background: var(--pine);
+}
+.app aside :focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: -3px;
+}
+.app aside .status {
+  background: var(--mint);
+  color: var(--pine);
+  gap: 8px;
+  width: 100%;
+  padding-inline: 14px;
+  font-size: 13px;
+}
+.app .status b {
+  font-size: 14px;
+}
+.app .status span {
+  gap: 5px;
+}
+.app .status span svg {
+  width: 15px;
+}
+.app .status .closed {
+  background: #945112;
+}
+.app .workspace header {
+  height: auto;
+  min-height: 80px;
+  padding: 14px 20px;
+  border: 1px solid #143e3210;
+  border-radius: 20px;
+  margin: var(--edge) auto 0;
+  width: calc(100% - 2 * var(--space));
+  max-width: 1510px;
+}
+.app .workspace main {
+  padding-inline: var(--space);
+  padding-top: 24px;
+  max-width: calc(1510px + var(--space) * 2);
+}
+.app .shop .tile {
+  background: var(--mint);
+  border-radius: 14px;
+}
+.app .shop strong {
+  font-size: 16px;
+  letter-spacing: -0.4px;
+}
+.app .shop .tag {
+  background: var(--paper);
+  border: 1px solid #ede3d4;
+  color: #695d4e;
+}
+.app .tools {
+  gap: 14px;
+}
+.app .tools .profile {
+  border-radius: 10px;
+  padding: 3px 6px;
+}
+.app .tools .profile > .avatar {
+  background: var(--pine);
+  color: var(--lime);
+}
+.app .tools .notify {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+}
+.app .tools .notify:hover {
+  background: var(--mint);
+}
+.launch-search {
+  min-width: clamp(190px, 21vw, 360px);
+  background: var(--paper);
+  color: var(--sub);
+  font-weight: 500;
+  border: 1px solid #ece9e3;
+  border-radius: 14px;
+  justify-content: flex-start;
+}
+.launch-search kbd {
+  margin-left: auto;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 2px 5px;
+  font:
+    600 11px DM,
+    sans-serif;
+}
+.launcher input {
+  flex: 1;
+}
+.launcher .line {
+  padding: 12px;
+}
+.app .intro h1 {
+  font-family: DM, sans-serif;
+  font-size: clamp(26px, 2.4vw, 38px);
+  font-weight: 500;
+  letter-spacing: -1.4px;
+}
+.app .intro h1 strong {
+  color: var(--pine);
+  font-weight: 800;
+}
+.app .intro p {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  margin-top: 4px;
+  font-size: 13px;
+}
+.app .intro button {
+  background: var(--pine);
+  padding-inline: 18px;
+  border-radius: 14px;
+  min-height: 46px;
+}
+.app .intro button:hover {
+  background: var(--action);
+}
+.app .intro button svg {
+  color: var(--lime);
+}
+.overview {
+  gap: 18px;
+}
+.overview .card {
+  border: 1px solid #153f3214;
+  border-radius: 20px;
+  box-shadow: 0 2px 3px #143e3203;
+}
+.overview .stats {
+  gap: 16px;
+}
+.overview .stat {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  justify-content: flex-start;
+  gap: 5px;
+  padding: 18px 20px;
+}
+.overview .stat .row {
+  width: 100%;
+  gap: 9px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.overview .stat .tile {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+}
+.overview .stat .tile svg {
+  width: 17px;
+}
+.overview .stat:first-child {
+  background: var(--pine);
+  border-color: var(--pine);
+}
+.overview .stat:first-child .row {
+  color: white;
+}
+.overview .stat:first-child::before {
+  content: '';
+  position: absolute;
+  right: -65px;
+  bottom: -53px;
+  width: 195px;
+  height: 155px;
+  transform: rotate(-30deg);
+  border-radius: 50%;
+  background: repeating-radial-gradient(
+    ellipse at center,
+    transparent 0 6px,
+    #cfeaae21 6.5px 7px,
+    transparent 7.5px 9px
+  );
+  z-index: -1;
+}
+.overview .stat:first-child small {
+  color: var(--lime);
+}
+.overview .stat .jump {
+  margin-left: auto;
+  width: 17px;
+  opacity: 0.65;
+  transition: transform 0.18s ease;
+}
+.overview button.stat:hover .jump {
+  transform: translate(2px, -2px);
+  opacity: 1;
+}
+.overview .stat strong {
+  font-size: clamp(22px, 2.14vw, 34px);
+  font-weight: 750;
+  margin-top: 9px;
+  letter-spacing: -1.2px;
+}
+.overview .stat small {
+  font-size: 13px;
+  font-weight: 500;
+}
+.overview .duo.home {
+  gap: 18px;
+  grid-template-columns: minmax(0, 1.55fr) minmax(348px, 1fr);
+}
+.overview .home .card:not(.graph) {
+  display: flex;
+  flex-direction: column;
+}
+.overview .home .line {
+  flex: 1;
+  padding: 14px 3px;
+  max-height: 100px;
+}
+.overview .home .line .tile {
+  border-radius: 13px;
+  width: 42px;
+  height: 42px;
+}
+.overview .home .line strong {
+  font-weight: 650;
+}
+.overview .home .line small {
+  margin-top: 4px;
+}
+.overview .home .line:hover,
+.overview .oto-row:hover {
+  background: #f3f7f2;
+}
+.overview .home .line > svg {
+  width: 17px;
+}
+.overview h2 {
+  font-size: 20px;
+  letter-spacing: -0.65px;
+}
+.overview .home h2 .tag {
+  font-size: 12px;
+  padding: 3px 8px;
+}
+.app .chart-controls {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.app .chart-controls .smselect {
+  margin-right: 4px;
+  min-height: 36px;
+  background: white;
+  border: 1px solid var(--line);
+  font-weight: 600;
+}
+.app .chart-controls button {
+  border: 0;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  color: var(--sub);
+}
+.app .chart-controls button[aria-pressed='true'] {
+  background: var(--mint);
+  color: var(--pine);
+}
+.app .graph .readout {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.3px;
+}
+.app .graph .chart {
+  min-height: 210px;
+}
+.app .graph .bar-view {
+  margin-inline: 15px 26px;
+  column-gap: 15px;
+}
+.app .graph .plot {
+  cursor: crosshair;
+}
+.app .graph .ticks button {
+  background: transparent;
+}
+.app .graph .picked {
+  color: var(--action);
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.app .graph .axis small {
+  color: var(--sub);
+  font-size: 11px;
+}
+.app .graph .axis {
+  padding-top: 13px;
+  padding-bottom: 22px;
+}
+.app .table-head.priority {
+  background: #f1f6f0;
+  font-size: 13px;
+}
+.app .overview .oto-row {
+  min-height: 65px;
+}
+.app .overview .priority .pic {
+  border-radius: 9px;
+  width: 40px;
+  height: 40px;
+}
+.app .overview .priority .row {
+  font-weight: 700;
+}
+.app .overview .priority .tag {
+  font-variant-numeric: tabular-nums;
+}
+.app .overview .priority > :last-child {
+  font-weight: 700;
+}
+@media (max-height: 925px) {
+  .app .brand {
+    min-height: 68px;
+  }
+  .app nav small {
+    margin: 14px 12px 5px;
+  }
+  .app nav button {
+    margin-block: 1px;
+  }
+}
+@media (max-height: 800px) {
+  .app {
+    --edge: 10px;
+  }
+  .app .brand {
+    min-height: 57px;
+  }
+  .app .brand img {
+    width: 142px;
+  }
+  .app nav small {
+    margin-block: 8px 4px;
+  }
+  .app nav button {
+    min-height: 41px;
+    padding-block: 7px;
+  }
+  .app .status {
+    padding-block: 12px;
+    gap: 5px;
+  }
+  .app aside {
+    padding-bottom: 12px;
+  }
+}
+@media (max-width: 1230px) {
+  .app {
+    --rail: 215px;
+    --edge: 12px;
+  }
+  .app aside {
+    padding-inline: 11px;
+  }
+  .app nav button {
+    padding-inline: 10px;
+    gap: 9px;
+  }
+  .overview .stat {
+    padding: 15px;
+  }
+  .overview .stat .row {
+    gap: 6px;
+    font-size: 13px;
+  }
+  .overview .stats,
+  .overview .duo.home {
+    gap: 12px;
+  }
+}
+@media (min-width: 961px) and (max-width: 1160px), (min-width: 761px) and (max-width: 910px) {
+  .overview .stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .overview .duo.home {
+    grid-template-columns: 1fr;
+  }
+  .overview .stat {
+    padding: 16px;
+  }
+}
+@media (max-width: 960px) {
+  .app .workspace {
+    margin-left: 0;
+  }
+  .app .drawer aside,
+  .app.drawer aside {
+    width: min(300px, 90vw);
+  }
+  .app .brand {
+    min-height: 68px;
+  }
+  .app .workspace header {
+    padding: 10px 13px;
+    gap: 10px;
+  }
+  .app .tools {
+    gap: 8px;
+  }
+  .app .shop .demo-tag {
+    display: none;
+  }
+  .app nav button {
+    min-height: 44px;
+  }
+  .app .bottom {
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -4px 24px #143e3207;
+  }
+}
+@media (max-width: 760px) {
+  .app {
+    --edge: 8px;
+    --space: 14px;
+  }
+  .app .workspace header {
+    min-height: 64px;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 17px;
+  }
+  .app .workspace main {
+    padding-top: 16px;
+    gap: 14px;
+  }
+  .app .tools .profile {
+    padding: 0;
+  }
+  .app .tools .profile > .avatar {
+    height: 35px;
+    width: 35px;
+  }
+  .app .shop strong {
+    font-size: 14px;
+  }
+  .app .shop small,
+  .app .shop strong {
+    max-width: 30vw;
+  }
+  .app .tools {
+    gap: 5px;
+  }
+  .app .tools .notify,
+  .launch-search,
+  .app header .mobile {
+    min-width: 36px;
+    min-height: 40px;
+    height: 40px;
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+    border: none;
+    background: transparent;
+  }
+  .launch-search span,
+  .launch-search kbd {
+    display: none;
+  }
+  .overview .duo.home {
+    grid-template-columns: 1fr;
+  }
+  .app .intro {
+    gap: 10px;
+  }
+  .app .intro h1 {
+    font-size: 25px;
+    letter-spacing: -1px;
+  }
+  .app .intro .primary {
+    width: auto;
+    font-size: 13px;
+    min-height: 42px;
+  }
+  .overview .stats {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .overview .stat {
+    padding: 13px;
+    gap: 4px;
+    border-radius: 16px;
+  }
+  .overview .stat .row {
+    font-size: 12px;
+  }
+  .overview .stat .tile {
+    display: none;
+  }
+  .overview .stat strong {
+    font-size: clamp(17px, 5.1vw, 24px);
+    margin-top: 6px;
+    letter-spacing: -0.7px;
+  }
+  .overview .stat small {
+    font-size: 11px;
+  }
+  .overview .stat .jump {
+    width: 14px;
+  }
+  .overview h2 {
+    font-size: 17px;
+  }
+  .app .graph .chart {
+    min-height: 182px;
+  }
+  .app .chart-controls {
+    gap: 1px;
+  }
+  .app .chart-controls .smselect {
+    width: 83px;
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  .app .graph .readout {
+    font-size: 12px;
+  }
+  .app .graph .axis small {
+    font-size: 10px;
+  }
+  .app .graph .ticks button {
+    font-size: 10px;
+  }
+  .app .graph .bar-view {
+    margin-inline: 0 18px;
+    column-gap: 8px;
+  }
+  .app .overview .priority .row {
+    font-size: 13px;
+  }
+  .app .overview .oto-row {
+    gap: 6px;
+    padding-inline: 0;
+  }
+}
+@media (max-width: 420px) {
+  .app .intro .primary {
+    width: 100%;
+  }
+  .overview .stat .jump {
+    display: none;
+  }
+  .app .graph .ticks button {
+    font-size: 9px;
+  }
+  .app .graph .row {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .app .graph .chart-controls {
+    width: 100%;
+  }
+  .app .graph .chart-controls select.smselect {
+    width: auto;
+    margin-right: auto;
+  }
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes draw {
+  from {
+    clip-path: inset(-8px 100% -8px -8px);
+  }
+  to {
+    clip-path: inset(-8px);
+  }
+}
+@keyframes rise {
+  from {
+    transform: scaleY(0.02);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes slide-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app main > .heading,
+  .overview > .card,
+  .overview .stat,
+  .overview .home > .card,
+  dialog[open] > .pad,
+  .toast > div {
+    animation: settle 0.32s cubic-bezier(0.2, 0.75, 0.25, 1) backwards;
+  }
+  .overview .stat:nth-child(2) {
+    animation-delay: 35ms;
+  }
+  .overview .stat:nth-child(3) {
+    animation-delay: 70ms;
+  }
+  .overview .stat:nth-child(4) {
+    animation-delay: 105ms;
+  }
+  .overview .home > .card {
+    animation-delay: 100ms;
+  }
+  .overview > .card {
+    animation-delay: 140ms;
+  }
+  .app .graph .curve {
+    animation: draw 0.58s ease-out backwards;
+  }
+  .app .graph .column {
+    transform-origin: center bottom;
+    transform-box: fill-box;
+    animation: rise 0.36s ease-out;
+  }
+  .app .overview button.stat {
+    transition:
+      transform 0.22s,
+      box-shadow 0.22s,
+      border-color 0.22s;
+  }
+  .app .overview button.stat:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 14px #143e320c;
+    border-color: #9bbc86;
+  }
+  .app button:active:not(:disabled) {
+    scale: 0.985;
+  }
+  .app.drawer aside {
+    animation: slide-in 0.22s ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (min-width: 1161px) and (max-width: 1390px), (min-width: 911px) and (max-width: 960px) {
+  .overview .stat {
+    padding: 16px;
+  }
+  .overview .stat .row {
+    font-size: 13px;
+    gap: 7px;
+  }
+  .overview .stat .jump {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .app .bottom button {
+    font-size: 10px;
+    white-space: nowrap;
+    letter-spacing: -0.3px;
+  }
+}

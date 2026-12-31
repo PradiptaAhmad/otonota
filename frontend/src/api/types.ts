@@ -3,6 +3,8 @@ export interface Role {
   id: string;
   nama: string;
   grants: string | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface Pengguna {
@@ -35,8 +37,30 @@ export interface Produk {
   satuan: string;
   harga_jual: number;
   gambar_url: string | null;
+  hpp_rata_rata?: number;
+  margin_minimum_persen?: number | null;
+  pemasok?: {
+    id: number;
+    pemasok_id: number;
+    harga_beli: number;
+    moq: number;
+    ongkos_kirim: number;
+    pemasok?: Pemasok | null;
+    sumber?: 'API' | 'LOCAL_CATALOG';
+    updated_at?: string;
+  }[];
   total_stok: number;
   stok_menipis: boolean;
+  kecepatan_jual_harian: number;
+  stok_minimum: number;
+  batches: {
+    id: number;
+    kode_batch: string;
+    jumlah_awal?: number;
+    kode_po?: string | null;
+    jumlah_sisa: number;
+    tanggal_kadaluwarsa: string | null;
+  }[];
   nearest_ed: string | null;
 }
 
@@ -71,26 +95,25 @@ export interface Transaksi {
   kembalian: number;
   metode_bayar: 'tunai' | 'qris';
   status_pembayaran: string;
-  qris_url: string | null;
+  items?: ItemPenjualan[];
+}
+
+export interface ItemPenjualan {
+  hpp_satuan?: number | null;
+  batch_stok?: { id: number; kode_batch: string; tanggal_kadaluwarsa: string | null } | null;
+  id: number;
+  produk: { nama: string } | null;
+  jumlah: number;
+  harga_satuan: number;
+  subtotal: number;
 }
 
 export interface Nota extends Transaksi {
-  items: {
-    produk: { nama: string } | null;
-    jumlah: number;
-    harga_satuan: number;
-    subtotal: number;
-  }[];
+  items: ItemPenjualan[];
 }
 
 export interface CheckoutResponse {
   data: Nota;
-  midtrans: {
-    ok: boolean;
-    qr_url?: string | null;
-    raw?: { status_message?: string };
-    message?: string;
-  } | null;
   fefo_logs: {
     produk: string;
     potongan_batch: {
@@ -125,12 +148,18 @@ export interface DashboardData {
 }
 
 export interface Pemasok {
+  ongkos_kirim_default?: number;
+  api_endpoint?: string | null;
+  is_api_enabled?: boolean;
+  aktif?: boolean;
   id: number;
   nama: string;
   no_wa: string | null;
 }
 
 export interface ItemPo {
+  produk_pemasok_id?: number;
+  moq?: number;
   id: number;
   produk: { nama: string } | null;
   jumlah_dipesan: number;
@@ -141,9 +170,20 @@ export interface ItemPo {
 export interface PesananPembelian {
   id: number;
   kode_po: string;
+  rencana_restock?: { kode_rencana: string } | null;
+  disetujui_pada?: string | null;
+  dikirim_wa_pada?: string | null;
+  approved_by?: number | null;
+  wa_draft?: string;
   pemasok: Pemasok | null;
-  status: 'PENDING_APPROVAL' | 'APPROVED' | 'SENT_TO_SUPPLIER' | 'PARTIAL_RECEIVED'
-    | 'BACKORDER' | 'COMPLETED' | 'CANCELLED';
+  status:
+    | 'PENDING_APPROVAL'
+    | 'APPROVED'
+    | 'SENT_TO_SUPPLIER'
+    | 'PARTIAL_RECEIVED'
+    | 'BACKORDER'
+    | 'COMPLETED'
+    | 'CANCELLED';
   items: ItemPo[];
   total_barang: number;
   ongkos_kirim: number;
@@ -153,6 +193,7 @@ export interface PesananPembelian {
 export interface RestockData {
   rencana_restock: {
     kode_rencana: string;
+    anggaran_maksimal?: number;
     log_agen_ai: { step: number; tool: string; thought: string; observation: string }[] | null;
   }[];
   pesanan_pembelian: PesananPembelian[];
@@ -173,6 +214,14 @@ export interface PenerimaanData {
   penerimaan: {
     id: number;
     kode_penerimaan: string;
+    pengguna?: { nama: string } | null;
+    foto_nota_path?: string | null;
+    receipt_image_url?: string | null;
+    waktu_terima?: string;
+    confidence?: number;
+    session_id?: string;
+    resolved_by?: number | null;
+    resolved_at?: string | null;
     pesanan_pembelian: Pick<PesananPembelian, 'kode_po' | 'pemasok'> | null;
     status_rekonsiliasi: 'MATCHED' | 'DISCREPANCY' | 'RESOLVED';
     opsi_barang_kurang: OpsiSelisih | null;
@@ -182,6 +231,7 @@ export interface PenerimaanData {
       produk: { nama: string } | null;
       jumlah_po: number;
       jumlah_fisik_nota: number;
+      harga_po?: number;
       harga_nota: number;
       status_item: 'MATCH' | 'QTY_SHORT' | 'PRICE_DIFF' | 'BOTH_DIFF';
     }[];
@@ -189,6 +239,9 @@ export interface PenerimaanData {
 }
 
 export interface RekomendasiHarga {
+  produk_id?: number;
+  disetujui_oleh?: number | null;
+  disetujui_pada?: string | null;
   id: number;
   produk: { nama: string } | null;
   hpp_lama: number;
