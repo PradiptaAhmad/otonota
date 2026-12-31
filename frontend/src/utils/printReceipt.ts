@@ -1,6 +1,10 @@
 import { formatRp as rp } from '../api/client';
 import type { Nota } from '../api/types';
 
+function escapeText(text: string) {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
 export function printReceipt(trx: Nota, kasirName = 'Kasir') {
   if (!trx) return;
 
@@ -16,7 +20,7 @@ export function printReceipt(trx: Nota, kasirName = 'Kasir') {
       (i) => `
       <tr>
         <td style="padding:4px 0;">
-          <div style="font-weight:600;">${i.produk?.nama || 'Produk'}</div>
+          <div style="font-weight:600;">${escapeText(i.produk?.nama || 'Produk')}</div>
           <div style="font-size:11px;color:#555;">${i.jumlah} x ${rp(i.harga_satuan)}</div>
         </td>
         <td style="text-align:right;vertical-align:top;padding:4px 0;font-weight:600;">
@@ -26,24 +30,17 @@ export function printReceipt(trx: Nota, kasirName = 'Kasir') {
     )
     .join('');
 
-  const isTunai = trx.metode_bayar === 'tunai';
-  const paymentDetailHtml = isTunai
-    ? `
-      <div class="row"><span>Metode Bayar</span><strong>TUNAI</strong></div>
-      <div class="row"><span>Uang Diterima</span><span>${rp(trx.uang_diterima)}</span></div>
-      <div class="row"><span>Kembalian</span><strong>${rp(trx.kembalian)}</strong></div>
-    `
-    : `
-      <div class="row"><span>Metode Bayar</span><strong>QRIS MIDTRANS</strong></div>
-      <div class="row"><span>Biaya QRIS (0,7%)</span><span>${rp(trx.biaya_admin)}</span></div>
-      <div class="row"><span>Status</span><strong>${String(trx.status_pembayaran || 'PAID').toUpperCase()}</strong></div>
-    `;
+  const paymentDetailHtml = `
+    <div class="row"><span>Metode Bayar</span><strong>TUNAI</strong></div>
+    <div class="row"><span>Uang Diterima</span><span>${rp(trx.uang_diterima)}</span></div>
+    <div class="row"><span>Kembalian</span><strong>${rp(trx.kembalian)}</strong></div>
+  `;
 
   const html = `<!doctype html>
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Nota ${trx.kode_transaksi}</title>
+  <title>Nota ${escapeText(trx.kode_transaksi)}</title>
   <style>
     body { font-family: 'Courier New', monospace; width: 300px; margin: 0 auto; padding: 14px; color: #111; font-size: 12px; }
     .center { text-align: center; }
@@ -63,15 +60,14 @@ export function printReceipt(trx: Nota, kasirName = 'Kasir') {
     <div class="sub">Jl. Rungkut Madya No. 77, Surabaya</div>
   </div>
   <div class="divider"></div>
-  <div class="row"><span>No. Nota</span><span>${trx.kode_transaksi}</span></div>
+  <div class="row"><span>No. Nota</span><span>${escapeText(trx.kode_transaksi)}</span></div>
   <div class="row"><span>Tanggal</span><span>${waktu}</span></div>
-  <div class="row"><span>Kasir</span><span>${trx.pengguna?.nama || kasirName}</span></div>
+  <div class="row"><span>Kasir</span><span>${escapeText(trx.pengguna?.nama || kasirName)}</span></div>
   <div class="divider"></div>
   <table>${itemsHtml}</table>
   <div class="divider"></div>
   <div class="row"><span>Subtotal</span><span>${rp(trx.subtotal)}</span></div>
   ${Number(trx.diskon) > 0 ? `<div class="row"><span>Diskon</span><span>-${rp(trx.diskon)}</span></div>` : ''}
-  ${Number(trx.biaya_admin) > 0 ? `<div class="row"><span>Biaya QRIS (0,7%)</span><span>${rp(trx.biaya_admin)}</span></div>` : ''}
   <div class="row total"><span>TOTAL BAYAR</span><span>${rp(trx.total_bayar)}</span></div>
   <div class="divider"></div>
   ${paymentDetailHtml}
