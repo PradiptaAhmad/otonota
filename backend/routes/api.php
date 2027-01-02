@@ -43,6 +43,7 @@ Route::get('/sheets/oauth/callback', [NotifikasiController::class, 'sheetsOAuthC
 
 Route::middleware('api.token')->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
+    Route::post('/auth/logout', [AuthController::class, 'logout']);
 
     // Daftar produk dapat dibaca oleh role yang punya akses pos atau kelola-produk
     Route::middleware('role:perm:pos,perm:kelola-produk')->group(function () {

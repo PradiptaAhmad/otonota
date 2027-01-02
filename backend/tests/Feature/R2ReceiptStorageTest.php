@@ -45,9 +45,9 @@ class R2ReceiptStorageTest extends TestCase
             'email' => 'owner@r2test.id',
             'password' => bcrypt('secret123'),
             'peran' => 'pemilik',
-            'api_token' => 'tok_owner_r2_test',
             'aktif' => true,
         ]);
+        $token = $pemilik->createPlainTextToken('test-suite', ['store']);
 
         $pemasok = Pemasok::create([
             'kode_pemasok' => 'SUP-R2',
@@ -105,7 +105,7 @@ class R2ReceiptStorageTest extends TestCase
         ]);
 
         // Default 7-day filter only returns RCV-RECENT and includes foto_nota_url
-        $defaultRes = $this->getJson('/api/penerimaan', ['Authorization' => 'Bearer tok_owner_r2_test'])
+        $defaultRes = $this->getJson('/api/penerimaan', ['Authorization' => "Bearer {$token}"])
             ->assertOk()
             ->json();
 
@@ -118,7 +118,7 @@ class R2ReceiptStorageTest extends TestCase
         $oldDate = now()->subDays(20);
         $filtered = $this->getJson(
             "/api/penerimaan?tahun={$oldDate->year}&bulan={$oldDate->month}&q=RCV-OLD",
-            ['Authorization' => 'Bearer tok_owner_r2_test']
+            ['Authorization' => "Bearer {$token}"]
         )->assertOk()->json();
 
         $this->assertFalse($filtered['filter_applied']['default_7_days']);
@@ -148,14 +148,14 @@ class R2ReceiptStorageTest extends TestCase
         $tahun = now()->year;
 
         $summary = $this->getJson("/api/laporan/bulanan?bulan={$bulan}&tahun={$tahun}", [
-            'Authorization' => 'Bearer tok_owner_r2_test',
+            'Authorization' => "Bearer {$token}",
         ])->assertOk()->json();
 
         $this->assertSame(30000, (int) $summary['ringkasan']['total_laba']);
         $this->assertNotEmpty($summary['analisis_ai']['ringkasan_eksekutif']);
 
         $this->get("/api/laporan/bulanan/export?bulan={$bulan}&tahun={$tahun}", [
-            'Authorization' => 'Bearer tok_owner_r2_test',
+            'Authorization' => "Bearer {$token}",
         ])
             ->assertOk()
             ->assertHeader('content-type', 'application/vnd.ms-excel; charset=UTF-8')

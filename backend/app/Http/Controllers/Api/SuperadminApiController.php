@@ -9,9 +9,7 @@ use App\Models\Store;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class SuperadminApiController extends Controller
@@ -36,8 +34,7 @@ class SuperadminApiController extends Controller
             ], 401);
         }
 
-        $token = Str::random(64);
-        Cache::put("superadmin_api_token:{$token}", $user->id, now()->addHours(12));
+        $token = $user->createPlainTextToken('superadmin-portal', ['superadmin']);
 
         return response()->json([
             'token' => $token,
@@ -52,9 +49,9 @@ class SuperadminApiController extends Controller
 
     public function logout(Request $request): JsonResponse
     {
-        $token = (string) $request->attributes->get('superadmin_token', '');
-        if ($token !== '') {
-            Cache::forget("superadmin_api_token:{$token}");
+        $user = $request->attributes->get('superadmin_user') ?? $request->user('sanctum');
+        if ($user && method_exists($user, 'currentAccessToken')) {
+            $user->currentAccessToken()?->delete();
         }
 
         return response()->json(['message' => 'Logout superadmin berhasil.']);

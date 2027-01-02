@@ -88,7 +88,6 @@ class PegawaiController extends Controller
                 'email' => $data['email'],
                 'password' => Hash::make($data['password']),
                 'role' => 'STAFF',
-                'api_token' => 'oto_u_' . Str::random(40),
                 'is_active' => true,
             ]);
 
@@ -117,7 +116,6 @@ class PegawaiController extends Controller
             'password' => Hash::make($data['password']),
             'no_wa' => $data['no_wa'] ?? null,
             'peran' => $peran,
-            'api_token' => 'oto_' . $peran . '_' . Str::random(32),
             'aktif' => true,
         ]);
 

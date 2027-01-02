@@ -111,10 +111,30 @@ class SuperadminPortalTest extends TestCase
             'Authorization' => "Bearer {$token}",
         ])->assertOk()->assertJsonPath('stores.0.name', 'Client 1');
 
-        // Invalid/regular token rejected
+        // Invalid/regular token rejected on superadmin API
         $this->getJson('/api/superadmin/dashboard', [
             'Authorization' => 'Bearer invalid-employee-token',
         ])->assertStatus(401);
+
+        // Verify Sanctum token prefix & isolation between store and superadmin tokens
+        $this->assertStringContainsString('oto_', $token);
+
+        $storeOwner = User::create([
+            'store_id' => $store1->id,
+            'name' => 'Owner Isolation',
+            'email' => 'owner-iso@test.id',
+            'password' => Hash::make('Otonotaku2027'),
+            'role' => 'OWNER',
+        ]);
+        $storeToken = $this->postJson('/api/auth/login', [
+            'email' => 'owner-iso@test.id',
+            'password' => 'Otonotaku2027',
+        ])->assertOk()->json('token');
+
+        $this->assertStringContainsString('oto_', $storeToken);
+        $this->getJson('/api/superadmin/dashboard', [
+            'Authorization' => "Bearer {$storeToken}",
+        ])->assertStatus(403);
     }
 
     public function test_full_superadmin_to_admin_client_to_role_and_employee_flow(): void

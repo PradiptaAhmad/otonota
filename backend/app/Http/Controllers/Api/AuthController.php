@@ -7,8 +7,8 @@ use App\Models\Pengguna;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
@@ -36,10 +36,12 @@ class AuthController extends Controller
                 return response()->json(['message' => 'Password salah.'], 401);
             }
 
-            if (! $clientUser->api_token) {
-                $clientUser->api_token = 'oto_u_' . Str::random(40);
-                $clientUser->save();
+            if ($request->hasSession()) {
+                Auth::guard('web')->login($clientUser);
+                $request->session()->regenerate();
             }
+
+            $token = $clientUser->createPlainTextToken('store-session', ['store']);
 
             $formatted = $this->formatClientUser($clientUser);
             $kodeRole = strtolower($formatted['role']['nama']);
@@ -50,7 +52,7 @@ class AuthController extends Controller
             };
 
             return response()->json([
-                'token' => $clientUser->api_token,
+                'token' => $token,
                 'user' => $formatted,
                 'role' => $kodeRole,
                 'redirect_page' => $redirectPage,
@@ -76,10 +78,7 @@ class AuthController extends Controller
             return response()->json(['message' => 'Password salah.'], 401);
         }
 
-        if (! $user->api_token) {
-            $user->api_token = 'oto_' . $user->peran . '_' . Str::random(32);
-            $user->save();
-        }
+        $token = $user->createPlainTextToken('store-session', ['store']);
 
         $kodeRole = strtolower($user->role?->nama ?? $user->peran);
         $redirectPage = match ($kodeRole) {
@@ -89,16 +88,31 @@ class AuthController extends Controller
         };
 
         return response()->json([
-            'token' => $user->api_token,
+            'token' => $token,
             'user' => $user,
             'role' => $kodeRole,
             'redirect_page' => $redirectPage,
         ]);
     }
 
+    public function logout(Request $request): JsonResponse
+    {
+        $user = $request->attributes->get('auth_user') ?? $request->user();
+        if ($user && method_exists($user, 'currentAccessToken')) {
+            $user->currentAccessToken()?->delete();
+        }
+        if ($request->hasSession()) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        }
+
+        return response()->json(['message' => 'Logout berhasil.']);
+    }
+
     public function me(Request $request): JsonResponse
     {
-        $user = $request->attributes->get('auth_user');
+        $user = $request->attributes->get('auth_user') ?? $request->user();
         if ($user instanceof User) {
             $user->loadMissing(['store', 'customRole']);
 
