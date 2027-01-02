@@ -1,78 +1,31 @@
-# React + TypeScript + Vite
+# Frontend Otonota
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Aplikasi web ini memakai React, TypeScript dalam mode `strict`, Tailwind CSS, dan Vite.
 
-Currently, two official plugins are available:
+## Menjalankan aplikasi
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Gunakan Node.js 24 atau 26 dan npm. Jalankan perintah berikut dari folder `frontend`.
 
-## React Compiler
-
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
-
-Note: This will impact Vite dev & build performances.
-You can also try [the experimental native React Compiler support in plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md#rust-react-compiler) by using `compiler: true` in the plugin options instead of using the Babel plugin.
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```sh
+npm ci
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Buka alamat yang ditampilkan Vite, biasanya `http://localhost:5173`. Login dan data aplikasi memerlukan backend Laravel. Saat pengembangan, Vite meneruskan permintaan `/api` dan `/storage` ke `http://127.0.0.1:8000` melalui `vite.config.ts`.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Panduan membaca kode
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+- `src/main.tsx` memasang React ke elemen `#root` di `index.html`.
+- `src/App.tsx` mengelola sesi, navigasi, dan pengambilan data. `src/access.ts` menentukan halaman yang ditampilkan untuk tiap peran.
+- `src/api/types.ts` mendefinisikan kolom respons Laravel yang dipakai frontend. Contohnya, `Produk.id` bertipe angka, sedangkan `Role.id` berupa string UUID.
+- `src/api/client.ts` mengirim token, menangani respons 401, dan mendukung JSON serta `FormData`. Tipe respons pada `apiFetch<T>` membantu pemeriksaan saat kompilasi. Fungsi ini tidak memvalidasi seluruh isi JSON saat aplikasi berjalan.
+- `src/components/` berisi halaman dan komponen React. Gunakan `.tsx` untuk file yang berisi JSX dan `.ts` untuk logika seperti `src/utils/payment.ts`.
 
-```
+## Pemeriksaan sebelum mengirim perubahan
+
+| Perintah | Yang diperiksa |
+| --- | --- |
+| `npm run typecheck` | Tipe aplikasi, konfigurasi Vite, dan tes |
+| `npm run lint` | Aturan Oxlint dan React |
+| `npm test` | Akses halaman dan perhitungan pembayaran POS tanpa koneksi backend |
+| `npm run build` | Pemeriksaan tipe lalu build produksi ke folder `dist` |
