@@ -23,9 +23,15 @@ class ProdukController extends Controller
     ) {}
     public function index(Request $request): JsonResponse
     {
-        $query = Produk::with(['batches' => function ($q) {
-            $q->where('jumlah_sisa', '>', 0)->orderByRaw('tanggal_kadaluwarsa ASC NULLS LAST');
-        }, 'produkPemasok.pemasok'])->where('aktif', true);
+        $query = Produk::with([
+            'batches' => function ($q) {
+                $q->select(['id', 'produk_id', 'kode_batch', 'jumlah_awal', 'jumlah_sisa', 'harga_beli_satuan', 'tanggal_kadaluwarsa', 'tanggal_masuk'])
+                    ->where('jumlah_sisa', '>', 0)
+                    ->orderByRaw('tanggal_kadaluwarsa ASC NULLS LAST');
+            },
+            'produkPemasok:id,produk_id,pemasok_id,harga_beli,moq,ongkos_kirim,prioritas',
+            'produkPemasok.pemasok:id,kode_pemasok,nama,no_wa,ongkos_kirim_default,lead_time_hari',
+        ])->where('aktif', true);
 
         if ($request->filled('kategori') && $request->kategori !== 'semua') {
             $query->where('kategori', $request->kategori);

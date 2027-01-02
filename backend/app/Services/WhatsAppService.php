@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -18,25 +19,37 @@ class WhatsAppService
         $this->sessionId = (string) config('services.openwa.session_id', env('OPENWA_SESSION_ID', '4451c8f2-a4a8-466f-92ab-1465832c039a'));
     }
 
-    public function getSessions(): array
+    public function getSessions(bool $forceRefresh = false): array
     {
         if (empty($this->apiKey)) {
             return ['ok' => false, 'error' => 'OPENWA_API_KEY belum dikonfigurasi'];
         }
 
-        try {
-            $res = Http::timeout(8)
-                ->withToken($this->apiKey)
-                ->get("{$this->baseUrl}/api/sessions");
+        $fetcher = function (): array {
+            try {
+                $res = Http::connectTimeout(1.5)
+                    ->timeout(2)
+                    ->withToken($this->apiKey)
+                    ->get("{$this->baseUrl}/api/sessions");
 
-            return [
-                'ok' => $res->successful(),
-                'status' => $res->status(),
-                'sessions' => $res->json(),
-            ];
-        } catch (\Throwable $e) {
-            return ['ok' => false, 'error' => $e->getMessage()];
+                return [
+                    'ok' => $res->successful(),
+                    'status' => $res->status(),
+                    'sessions' => $res->json(),
+                ];
+            } catch (\Throwable $e) {
+                return ['ok' => false, 'error' => $e->getMessage()];
+            }
+        };
+
+        if ($forceRefresh) {
+            $result = $fetcher();
+            Cache::put('openwa:sessions_status', $result, 60);
+
+            return $result;
         }
+
+        return Cache::remember('openwa:sessions_status', 60, $fetcher);
     }
 
     public function sendText(string $phone, string $message): array

@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Http\Controllers\Api\AuthController;
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -11,19 +13,29 @@ class RoleMiddleware
     public function handle(Request $request, Closure $next, string ...$requirements): Response
     {
         $user = $request->attributes->get('auth_user');
-        if (!$user) {
+        if (! $user) {
             return response()->json(['message' => 'Unauthorized. Sertakan Bearer token yang valid.'], 401);
         }
 
-        $user->loadMissing('role');
-        $userRole = strtolower($user->role?->nama ?? $user->peran);
+        if ($user instanceof User) {
+            if ($user->role === 'OWNER') {
+                return $next($request);
+            }
 
-        // Pemilik selalu memiliki akses penuh
-        if ($userRole === 'pemilik') {
-            return $next($request);
+            $user->loadMissing('customRole');
+            $userRole = strtolower($user->customRole?->slug ?? 'kasir');
+            $hakAkses = AuthController::extractPermissionKeys($user->customRole?->permissions);
+        } else {
+            $user->loadMissing('role');
+            $userRole = strtolower($user->role?->nama ?? $user->peran);
+
+            // Pemilik selalu memiliki akses penuh
+            if ($userRole === 'pemilik') {
+                return $next($request);
+            }
+
+            $hakAkses = $user->role ? $user->role->getGrantsList() : [];
         }
-
-        $hakAkses = $user->role ? $user->role->getGrantsList() : [];
 
         foreach ($requirements as $req) {
             if (str_starts_with($req, 'perm:')) {

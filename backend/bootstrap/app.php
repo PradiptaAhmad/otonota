@@ -1,7 +1,5 @@
 <?php
 
-use App\Http\Middleware\ApiTokenMiddleware;
-use App\Http\Middleware\RoleMiddleware;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -15,10 +13,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->trustProxies(at: '*');
+        $middleware->statefulApi();
         $middleware->alias([
-            'api.token' => ApiTokenMiddleware::class,
-            'role' => RoleMiddleware::class,
+            'api.token' => \App\Http\Middleware\ApiTokenMiddleware::class,
+            'role' => \App\Http\Middleware\RoleMiddleware::class,
+            'superadmin.auth' => \App\Http\Middleware\SuperadminAuthMiddleware::class,
+            'superadmin.api' => \App\Http\Middleware\SuperadminApiMiddleware::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

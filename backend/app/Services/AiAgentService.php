@@ -107,6 +107,70 @@ class AiAgentService
         ];
     }
 
+    /**
+     * Analisis AI untuk Laporan Bulanan yang terikat 100% pada fakta database.
+     */
+    public function analyzeMonthlyReport(array $facts): array
+    {
+        $groqKey = config('services.groq.api_key', env('GROQ_API_KEY'));
+        if (! empty($groqKey)) {
+            try {
+                $prompt = "Berikut adalah FAKTA PASTI laporan bulanan dari database Otonota:\n"
+                    . json_encode($facts, JSON_UNESCAPED_UNICODE) . "\n\n"
+                    . "ATURAN KETAT:\n"
+                    . "- Gunakan HANYA angka dan nama produk persis di JSON.\n"
+                    . "- DILARANG mengarang angka atau fakta.\n"
+                    . "- Tulis SANGAT SINGKAT, padat, langsung ke poin inti (maksimal 12-18 kata per poin, tanpa basa-basi).\n\n"
+                    . "Output JSON valid berbahasa Indonesia dengan 3 key string:\n"
+                    . "1. \"ringkasan_eksekutif\": poin singkat masuk, terjual, stok tersedia, total laba, rata-rata laba.\n"
+                    . "2. \"sorotan_performa\": 1 poin produk laba tertinggi & produk masuk terbanyak.\n"
+                    . "3. \"rekomendasi_tindakan\": 1 poin singkat produk stok kritis (<= stok minimum) yang perlu restock.";
+
+                $res = Http::timeout(15)
+                    ->withToken($groqKey)
+                    ->post('https://api.groq.com/openai/v1/chat/completions', [
+                        'model' => 'openai/gpt-oss-120b',
+                        'response_format' => ['type' => 'json_object'],
+                        'messages' => [
+                            ['role' => 'system', 'content' => 'Kamu adalah analis keuangan retail yang hanya melaporkan fakta eksak dari JSON database tanpa halusinasi. Jawab hanya JSON valid.'],
+                            ['role' => 'user', 'content' => $prompt],
+                        ],
+                        'temperature' => 0.0,
+                    ]);
+
+                if ($res->successful()) {
+                    $parsed = json_decode((string) $res->json('choices.0.message.content'), true);
+                    if (is_array($parsed) && ! empty($parsed['ringkasan_eksekutif'])) {
+                        return [
+                            'ringkasan_eksekutif' => (string) ($parsed['ringkasan_eksekutif'] ?? ''),
+                            'sorotan_performa' => (string) ($parsed['sorotan_performa'] ?? ''),
+                            'rekomendasi_tindakan' => (string) ($parsed['rekomendasi_tindakan'] ?? ''),
+                        ];
+                    }
+                }
+            } catch (\Throwable) {
+                // Gunakan fallback deterministik berbasis data eksak
+            }
+        }
+
+        $r = $facts['ringkasan'];
+        $topSold = $facts['barang_terjual'][0]['nama'] ?? '-';
+        $topLaba = $facts['barang_terjual'][0]['total_laba'] ?? 0;
+        $lowStockNames = collect($facts['produk_tersedia'])
+            ->filter(fn ($p) => $p['stok_tersedia'] <= $p['stok_minimum'])
+            ->pluck('nama')
+            ->take(3)
+            ->implode(', ');
+
+        return [
+            'ringkasan_eksekutif' => "Masuk {$r['total_qty_masuk']} unit | Terjual {$r['total_qty_terjual']} unit | Stok {$r['total_unit_stok_tersedia']} unit ({$r['jumlah_produk_tersedia']} SKU) | Laba Rp " . number_format($r['total_laba'], 0, ',', '.') . " (rata-rata Rp " . number_format($r['rata_rata_laba_per_transaksi'], 0, ',', '.') . "/trx).",
+            'sorotan_performa' => "Laba tertinggi: {$topSold} (Rp " . number_format($topLaba, 0, ',', '.') . ") dari total omzet Rp " . number_format($r['total_omzet'], 0, ',', '.') . ".",
+            'rekomendasi_tindakan' => $lowStockNames !== ''
+                ? "Segera restock stok kritis: {$lowStockNames}."
+                : 'Semua stok produk aman di atas batas minimum.',
+        ];
+    }
+
     private function callGroqWeeklyAnalysis(array $items, array $facts): array
     {
         $groqKey = config('services.groq.api_key', env('GROQ_API_KEY'));
